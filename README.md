@@ -10,16 +10,16 @@ Every folder is a small, self-contained project with its own README. Each README
 
 | No | Guide | What it covers |
 |---|---|---|
-| 00 | The 45-Day AI Engineer Roadmap | Start here. The week-by-week plan that ties every other guide together. |
-| 01 | RAG, Explained | Retrieval-augmented generation from first principles to production. |
-| 02 | Agentic Design Patterns | How to design, build, evaluate and deploy agents. |
-| 03 | Evaluation Field Guide | Proving AI systems work, and keeping them working. |
-| 04 | Production AI Features | Six features that turn a demo into a product, with full code. |
-| 05 | The Portfolio Project Catalog | 17 portfolio projects in three tiers, with specs, ship gates and interview stories. |
-| 06 | System Design Interviews | Running the room, core building blocks, AI system design. |
-| 07 | AI Engineering Interview Q&A | An 80+ question bank with strong answers, follow-ups and level tags. |
-| 08 | When You Don't Know the Answer | A playbook for answering questions outside your experience. |
-| 09 | Get the Offer | From finished project to signed offer: targeting, resume, referrals, take-homes and negotiation. |
+| 00 | [The 45-Day AI Engineer Roadmap](https://pixiolab.com/guides/roadmap) | Start here. The week-by-week plan that ties every other guide together. |
+| 01 | [RAG, Explained](https://pixiolab.com/guides/rag) | Retrieval-augmented generation from first principles to production. |
+| 02 | [Agentic Design Patterns](https://pixiolab.com/guides/agents) | How to design, build, evaluate and deploy agents. |
+| 03 | [Evaluation Field Guide](https://pixiolab.com/guides/evaluation) | Proving AI systems work, and keeping them working. |
+| 04 | [Production AI Features](https://pixiolab.com/guides/production) | Six features that turn a demo into a product, with full code. |
+| 05 | [The Portfolio Project Catalog](https://pixiolab.com/guides/projects) | 17 portfolio projects in three tiers, with specs, ship gates and interview stories. |
+| 06 | [System Design Interviews](https://pixiolab.com/guides/system-design) | Running the room, core building blocks, AI system design. |
+| 07 | [AI Engineering Interview Q&A](https://pixiolab.com/guides/interview-qa) | 88 questions with strong answers, follow-ups and level tags. |
+| 08 | [When You Don't Know the Answer](https://pixiolab.com/guides/dont-know) | A playbook for answering questions outside your experience. |
+| 09 | [Get the Offer](https://pixiolab.com/guides/get-the-offer) | From finished project to signed offer: targeting, resume, referrals, take-homes and negotiation. |
 
 The guides are PDFs distributed by PixioLab. They are not part of this repository.
 
