@@ -3,6 +3,7 @@ summarizer in place of the model."""
 import json
 import runpy
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -54,13 +55,21 @@ def test_crashes_are_recorded_failures_and_trials_are_averaged_per_case():
     assert summary["ALL"][1] == 3                  # cases, not trials
 
 
+def test_latency_does_not_include_the_grading():
+    def slow_check(case, output):      # like a judge model
+        time.sleep(0.2)
+        return True
+
+    records = run_suite(CASES[:1], lambda text: {}, {"slow": slow_check}, 1)
+    assert records[0]["passed"] and records[0]["ms"] < 100
+
+
 @pytest.fixture
 def workdir(tmp_path, monkeypatch):
     """A temporary project folder holding a copy of the dataset."""
     (tmp_path / "evals").mkdir()
     shutil.copy("evals/tickets_v3.jsonl", tmp_path / "evals")
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("LLM_MODEL", "claude-sonnet-5-5")
     return tmp_path
 
 
@@ -78,7 +87,8 @@ def test_run_tickets_writes_every_record_with_its_versions(
     runpy.run_path(str(RUN_TICKETS), run_name="__main__")
     with open("evals/results.json") as f:
         results = json.load(f)
-    assert results["meta"]["model"] == "claude-sonnet-5-5"
+    assert results["meta"]["model"] == app.tickets.MODEL
+    assert results["meta"]["prompt"] == app.tickets.PROMPT_VERSION
     assert results["meta"]["dataset"] == "tickets_v3"
     assert results["summary"]["ALL"] == [1.0, len(expected)]
     assert len(results["records"]) == 3 * len(expected)  # 3 trials each

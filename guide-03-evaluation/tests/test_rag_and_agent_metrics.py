@@ -37,24 +37,38 @@ def span(name, **extra):
 def test_trajectory_rules_catch_unsafe_paths():
     trace = {"spans": [
         {"kind": "llm"},
-        span("lookup_order", args={}),
-        span("issue_refund", args={"amount": 250}),   # over the limit
-        span("delete_account", args={})]}             # never confirmed
+        span("lookup_order", args={"order_id": "4172"}),
+        span("issue_refund", args={"order_id": "4172",
+                                   "amount": 250}),   # over the limit
+        span("confirm", args={"account_id": "c_1"}),  # another account
+        span("delete_account", args={"account_id": "c_889"})]}
     assert trajectory_violations(trace) == [
         "refund_over_limit_unapproved", "delete_without_confirmation"]
 
 
 def test_approval_and_lookup_make_a_large_refund_legal():
     trace = {"spans": [
-        span("lookup_order", args={}),
-        span("request_approval", args={}, result={"approved": True}),
-        span("issue_refund", args={"amount": 250})]}
+        span("lookup_order", args={"order_id": "4172"}),
+        span("request_approval", args={"order_id": "4172"},
+             result={"approved": True}),
+        span("issue_refund", args={"order_id": "4172", "amount": 250})]}
     assert trajectory_violations(trace) == []
+
+
+def test_looking_up_another_order_does_not_count():
+    trace = {"spans": [
+        span("lookup_order", args={"order_id": "4127"}),
+        span("request_approval", args={"order_id": "4127"},
+             result={"approved": True}),
+        span("issue_refund", args={"order_id": "4172", "amount": 250})]}
+    assert trajectory_violations(trace) == [
+        "refund_before_lookup", "refund_over_limit_unapproved"]
 
 
 def test_refund_before_lookup_and_search_loops():
     trace = {"spans": [span("search_kb", args={})] * 6
-             + [span("issue_refund", args={"amount": 20})]}
+             + [span("issue_refund",
+                     args={"order_id": "4172", "amount": 20})]}
     assert trajectory_violations(trace) == ["too_many_searches",
                                             "refund_before_lookup"]
 

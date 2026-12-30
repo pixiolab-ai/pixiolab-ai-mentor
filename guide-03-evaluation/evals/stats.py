@@ -3,8 +3,9 @@ from math import comb
 
 def mcnemar_exact(old, new):
     """Exact McNemar test. old, new: pass/fail booleans per case."""
-    b = sum(o and not n for o, n in zip(old, new))  # got worse
-    c = sum(n and not o for o, n in zip(old, new))  # got better
+    pairs = list(zip(old, new, strict=True))    # strict: same cases in both
+    b = sum(o and not n for o, n in pairs)  # got worse
+    c = sum(n and not o for o, n in pairs)  # got better
     m = b + c
     if m == 0:
         return b, c, 1.0
@@ -15,7 +16,7 @@ def paired_bootstrap(old, new, iters=10_000, seed=0):
     """Mean difference new - old with a 95% CI, resampling cases.
     old, new: per-case scores (0/1, or a mean over trials)."""
     rng = random.Random(seed)
-    diffs = [b - a for a, b in zip(old, new)]
+    diffs = [b - a for a, b in zip(old, new, strict=True)]
     n = len(diffs)
     means = sorted(
         sum(diffs[rng.randrange(n)] for _ in range(n)) / n

@@ -39,6 +39,16 @@ def test_a_pass_comes_back_with_its_claims_and_evidence(monkeypatch):
     assert out == VERDICT
 
 
+def test_a_pass_with_an_unsupported_claim_is_an_error(monkeypatch):
+    """The judge contradicts itself, so its verdict can't be trusted."""
+    broken = {"claims": [{"claim": "90 days", "evidence": "none",
+                          "supported": False}], "verdict": "PASS"}
+    monkeypatch.setattr(faithfulness, "client",
+                        fake_client(message(json.dumps(broken))))
+    out = faithfulness.judge_faithfulness("Return within 60 days.", "90 days")
+    assert out == {"verdict": "ERROR", "stop_reason": "inconsistent"}
+
+
 @pytest.mark.parametrize("resp", [
     message(None, stop="refusal"),                 # declined
     message('{"claims": [', stop="max_tokens"),    # cut off mid-JSON

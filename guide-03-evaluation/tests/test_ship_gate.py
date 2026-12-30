@@ -3,6 +3,7 @@ import json
 import random
 
 import compare_runs
+import pytest
 from gate import ship_gate
 
 
@@ -37,12 +38,21 @@ def test_a_regression_beyond_the_margin_holds():
     assert reasons[0].startswith("can't rule out a regression")
 
 
+def test_ten_unchanged_cases_are_no_proof():
+    """No case got worse, but 10 cases can't rule out a 2-point drop."""
+    same = run_summary([1.0] * 10)
+    decision, reasons = ship_gate(same, same, {})
+    assert decision == "HOLD"
+    assert reasons == ["too few cases: 10, a margin of 0.02 needs 150"]
+    assert ship_gate(same, same, {}, margin=0.3) == ("SHIP", [])
+
+
 def test_claimed_gains_must_exclude_zero():
     old = baseline_scores()
     decision, reasons = ship_gate(run_summary(old), run_summary(old), {},
                                   claim_gain=True)
     assert decision == "HOLD"
-    assert reasons == ["claimed improvement not shown: CI includes 0"]
+    assert reasons == ["claimed improvement not shown: CI reaches 0"]
 
 
 def test_cost_and_latency_budgets():
@@ -66,16 +76,35 @@ def write_run(path, outcomes, ms=100):
 
 
 def test_compare_runs_ships_an_unchanged_run(tmp_path, capsys):
-    outcomes = {f"c{i}": [True, True, i % 4 != 0] for i in range(40)}
+    outcomes = {f"c{i}": [True, True, i % 4 != 0] for i in range(200)}
     old = write_run(tmp_path / "old.json", outcomes)
     new = write_run(tmp_path / "new.json", outcomes)
     assert compare_runs.main([old, new]) == 0
-    assert capsys.readouterr().out.startswith("SHIP: 40 shared cases")
+    out = capsys.readouterr().out
+    assert out.startswith("SHIP: 200 cases") and "cost not checked" in out
+
+
+@pytest.mark.parametrize("change", ["dataset", "a case is gone", "empty"])
+def test_runs_that_cannot_be_compared_hold(tmp_path, capsys, change):
+    outcomes = {f"c{i}": [True] * 3 for i in range(200)}
+    old = write_run(tmp_path / "old.json", outcomes)
+    if change == "a case is gone":
+        outcomes.pop("c7")
+    if change == "empty":
+        outcomes = {}
+        old = write_run(tmp_path / "old.json", outcomes)
+    new = write_run(tmp_path / "new.json", outcomes)
+    if change == "dataset":
+        run = json.loads((tmp_path / "new.json").read_text())
+        run["meta"]["dataset"] = "tickets_v4"
+        (tmp_path / "new.json").write_text(json.dumps(run))
+    assert compare_runs.main([old, new]) == 1
+    assert capsys.readouterr().out.startswith("HOLD: ")
 
 
 def test_compare_runs_holds_a_broken_run(tmp_path, capsys):
-    old_outcomes = {f"c{i}": [True, True, True] for i in range(40)}
-    new_outcomes = {c: ([False] * 3 if i < 6 else t)
+    old_outcomes = {f"c{i}": [True, True, True] for i in range(200)}
+    new_outcomes = {c: ([False] * 3 if i < 30 else t)
                     for i, (c, t) in enumerate(old_outcomes.items())}
     old = write_run(tmp_path / "old.json", old_outcomes)
     new = write_run(tmp_path / "new.json", new_outcomes, ms=100)

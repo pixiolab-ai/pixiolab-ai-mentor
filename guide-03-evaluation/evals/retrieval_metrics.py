@@ -23,5 +23,7 @@ def ndcg_at_k(retrieved, grades, k):
     idcg = sum(g / log2(i + 2) for i, g in enumerate(ideal))
     return dcg / idcg if idcg else 0.0
 
-# retrieved: ranked list of IDs; relevant: set of IDs for the query.
+# retrieved: ranked list of IDs, each one once; relevant: set of IDs.
+# Leave out questions that the documents can't answer: they have no
+# relevant chunk, so recall means nothing. Measure abstention there.
 # Average each metric over queries, and report it per question type.

@@ -19,12 +19,12 @@ def run_suite(cases, system, graders, trials=3):
                 out, err = system(case["input"]), None
             except Exception as exc:   # a crash is a recorded failure
                 out, err = None, repr(exc)
+            ms = round((time.perf_counter() - t0) * 1000)  # without grading
             checks = {} if err else grade(graders, case, out)
             records.append({
                 "id": case["id"], "trial": trial, "error": err,
                 "slice": case.get("slice", {}).get("intent", "none"),
-                "ms": round((time.perf_counter() - t0) * 1000),
-                "checks": checks,
+                "ms": ms, "checks": checks,
                 "passed": bool(checks) and all(checks.values())})
     return records
 

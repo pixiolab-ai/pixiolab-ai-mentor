@@ -38,6 +38,13 @@ def test_no_flips_means_no_evidence_either_way():
     assert mcnemar_exact(same, same) == (0, 0, 1.0)
 
 
+def test_runs_of_different_length_are_refused():
+    with pytest.raises(ValueError):
+        paired_bootstrap([1, 1, 1], [1, 1])
+    with pytest.raises(ValueError):
+        mcnemar_exact([True, True], [True])
+
+
 def test_bootstrap_is_reproducible_with_a_fixed_seed():
     old, new = runs(5, 15, n=100, both_pass=60)
     assert paired_bootstrap(old, new, iters=500) == paired_bootstrap(

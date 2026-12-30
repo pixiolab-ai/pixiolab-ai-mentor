@@ -6,11 +6,14 @@ reasons. Exits with status 1 on HOLD, so it can fail a CI step.
 
     python evals/compare_runs.py evals/baseline.json evals/results.json
     python evals/compare_runs.py OLD NEW --claim-gain
+    python evals/compare_runs.py OLD NEW --margin 0.3   # only to try it out
 
 Not printed in the guide: it is the glue between Chapter 05's harness output
-and Chapter 12's gate. cost_per_task comes from each run's meta when you
-record it there; without it the cost check compares 0 with 0 and passes.
+and Chapter 12's gate. Both runs must use the same dataset version and the
+same cases. cost_per_task comes from each run's meta when you record it
+there; without it the script says that the cost wasn't checked.
 """
+import argparse
 import json
 import math
 import sys
@@ -47,19 +50,43 @@ def hard_failures(run: dict) -> dict[str, int]:
         if r["checks"].get("valid_category") is False)}
 
 
+def not_comparable(old: dict, new: dict) -> str | None:
+    """Why these two runs can't be compared, or None."""
+    a, b = old["meta"].get("dataset"), new["meta"].get("dataset")
+    if a != b:
+        return f"different datasets: {a} and {b}; run the baseline again"
+    ids = [{r["id"] for r in run["records"]} for run in (old, new)]
+    if not ids[0] or ids[0] != ids[1]:
+        return ("different cases: " + ", ".join(sorted(ids[0] ^ ids[1])[:5])
+                if ids[0] != ids[1] else "no cases")
+    return None
+
+
 def main(argv: list[str]) -> int:
-    paths = [a for a in argv if not a.startswith("--")]
-    with open(paths[0]) as f:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("old")
+    parser.add_argument("new")
+    parser.add_argument("--claim-gain", action="store_true")
+    parser.add_argument("--margin", type=float, default=0.02)
+    args = parser.parse_args(argv)
+    if not 0 < args.margin < 1:
+        parser.error("--margin must be between 0 and 1, for example 0.02")
+    with open(args.old) as f:
         old = json.load(f)
-    with open(paths[1]) as f:
+    with open(args.new) as f:
         new = json.load(f)
-    cases = sorted(set(per_case_scores(old["records"]))
-                   & set(per_case_scores(new["records"])))
+    problem = not_comparable(old, new)
+    if problem:
+        print(f"HOLD: {problem}")
+        return 1
+    cases = sorted(per_case_scores(old["records"]))
     decision, reasons = ship_gate(
         gate_summary(old, cases), gate_summary(new, cases),
-        hard_failures(new), claim_gain="--claim-gain" in argv)
-    print(f"{decision}: {len(cases)} shared cases "
-          f"(one case is {100 / max(len(cases), 1):.1f} points)")
+        hard_failures(new), margin=args.margin, claim_gain=args.claim_gain)
+    print(f"{decision}: {len(cases)} cases "
+          f"(one case is {100 / len(cases):.1f} points)")
+    if not all("cost_per_task" in run["meta"] for run in (old, new)):
+        print("  note: cost not checked, no cost_per_task in the runs")
     for reason in reasons:
         print(f"  - {reason}")
     return 0 if decision == "SHIP" else 1

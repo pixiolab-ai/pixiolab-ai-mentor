@@ -25,6 +25,13 @@ def test_raw_agreement_flatters_a_judge_that_passes_everything():
     assert stats["tnr"] == 0 and stats["kappa"] == pytest.approx(0.0)
 
 
+def test_labels_of_only_one_kind_are_refused():
+    with pytest.raises(ValueError):       # no FAIL label: TNR is unknown
+        calibration([True] * 5, [True] * 5)
+    with pytest.raises(ValueError):       # a verdict is missing
+        calibration(HUMAN, JUDGE[:-1])
+
+
 def test_wilson_interval_for_the_tnr():
     low, high = wilson(26, 40)
     assert (low, high) == pytest.approx((0.495, 0.779), abs=0.001)
