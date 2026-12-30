@@ -1,13 +1,20 @@
+import logging
+
 import psycopg
 from psycopg.types.json import Jsonb
 
 from app.config import DATABASE_URL
 from app.cost.tracking import tracked_generate
 from app.jobs.celery_app import app
-from app.llm.client import LLMUnavailable
+from app.llm.client import LLMUnavailable, provider_failed
+from app.llm.text import NoText
 from app.queue.limiter import wait_needed
 
+log = logging.getLogger("queue")
 HANDLERS = {}  # job kind -> function(owner_id, payload) -> result dict
+# Nobody holds a connection open for a queued job, so long answers may
+# take their time. Together this stays below the 10-minute task limit.
+PATIENT = {"attempt_timeout_s": 120.0, "budget_s": 240.0}
 
 
 def handler(kind: str):
@@ -21,7 +28,7 @@ def handler(kind: str):
 def handle_generate(owner_id: str, payload: dict) -> dict:
     r = tracked_generate(owner_id, "generate",
                          [{"role": "user", "content": payload["prompt"]}],
-                         max_tokens=payload["max_tokens"])
+                         max_tokens=payload["max_tokens"], **PATIENT)
     return {"text": r.text, "model": r.model, "fallback": r.fallback}
 
 
@@ -53,31 +60,59 @@ def job_status(job_id: str) -> str | None:
     return row[0] if row else None
 
 
-@app.task(name="llm.run_job", bind=True, max_retries=5)
+@app.task(name="llm.run_job", bind=True, max_retries=5,
+          autoretry_for=(psycopg.OperationalError,), retry_backoff=10)
 def run_job(self, job_id: str) -> None:
+    again = {"args": (job_id,), "retries": self.request.retries}
     with psycopg.connect(DATABASE_URL) as conn:
         row = conn.execute(CLAIM, (job_id,)).fetchone()
     if row is None:  # finished, or another worker holds the lease
         if job_status(job_id) == "running":  # check again until it ends
-            run_job.apply_async((job_id,), countdown=60)
+            run_job.apply_async(countdown=60, **again)
         return
     owner_id, kind, payload = row
     # Rough input estimate: ~4 characters a token, plus retrieved context.
     wait = wait_needed(len(str(payload)) // 4 + 2_000)
     if wait:  # over the shared limit: requeue without counting a retry
         set_job(job_id, "queued")
-        run_job.apply_async((job_id,), countdown=wait)
+        run_job.apply_async(countdown=wait, **again)
         return
     try:
         result = HANDLERS[kind](owner_id, payload)
-    except LLMUnavailable as exc:   # both providers down: retry later
-        if self.request.retries >= self.max_retries:
-            set_job(job_id, "failed", error="model providers unavailable")
-            return
+    except psycopg.OperationalError:  # our database: Celery tries again
         set_job(job_id, "queued")
-        delay = exc.retry_after or 30 * 2 ** self.request.retries
-        raise self.retry(countdown=min(delay, 600))  # < visibility timeout
-    except Exception as exc:        # a bug or a refusal: don't loop on it
-        set_job(job_id, "failed", error=repr(exc)[:500])
+        raise
+    except Exception as exc:
+        down = isinstance(exc, LLMUnavailable) or provider_failed(exc)
+        if down and self.request.retries < self.max_retries:
+            set_job(job_id, "queued")     # a provider is down: retry later
+            asked = getattr(exc, "retry_after", None)
+            delay = asked or 30 * 2 ** self.request.retries
+            raise self.retry(countdown=min(delay, 600))  # < visibility
+        log.exception("job %s failed", job_id)  # details stay in the log
+        reason = ("model providers unavailable" if down else
+                  f"no answer: {exc.reason}" if isinstance(exc, NoText)
+                  else "internal error")
+        set_job(job_id, "failed", error=reason)
         return
     set_job(job_id, "done", result=result)
+
+
+# A message can get lost: Redis restarts, or the API stops between its
+# two steps. Beat runs this every 10 minutes. A second message for a job
+# does no harm, because only one worker can claim it.
+LOST = """
+UPDATE jobs SET status = 'queued', updated_at = now()
+ WHERE status IN ('queued', 'running')
+   AND updated_at < now() - interval '15 minutes'
+RETURNING id
+"""
+
+
+@app.task(name="queue.requeue_lost")
+def requeue_lost() -> int:
+    with psycopg.connect(DATABASE_URL) as conn:
+        rows = conn.execute(LOST).fetchall()
+    for (job_id,) in rows:
+        run_job.delay(str(job_id))
+    return len(rows)

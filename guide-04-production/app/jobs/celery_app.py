@@ -14,6 +14,7 @@ app.conf.update(
     task_acks_late=True,              # ack when the task ends, not starts
     task_reject_on_worker_lost=True,  # requeue if the process dies
     worker_prefetch_multiplier=1,     # each process holds one job
+    task_soft_time_limit=570,         # raises in the task: we record it
     task_time_limit=600,              # hard limit: kill after 10 min
     # Redis redelivers unacked jobs after this. Keep it above the time
     # limit and above any retry countdown, or jobs run twice.
@@ -26,4 +27,6 @@ app.conf.beat_schedule = {
                      "schedule": crontab(minute="*/15")},
     "job-watchdog": {"task": "watchdog.check_jobs",
                      "schedule": crontab(minute="*/30")},
+    "lost-jobs": {"task": "queue.requeue_lost",      # Feature 05
+                  "schedule": crontab(minute="*/10")},
 }

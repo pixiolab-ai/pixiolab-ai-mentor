@@ -99,6 +99,14 @@ class TestDailyReport:
         assert tasks_mod.daily_signups.apply().get().startswith("skipped")
         assert posted == ["summary"]
 
+    def test_a_run_in_progress_is_looked_at_again(self, monkeypatch):
+        assert claim_run("reports.daily_signups", tasks_mod.business_today())
+        later = []
+        monkeypatch.setattr(tasks_mod.daily_signups, "apply_async",
+                            lambda **kw: later.append(kw["countdown"]))
+        assert tasks_mod.daily_signups.run().startswith("in progress")
+        assert later == [300]  # its worker may have died
+
     def test_failed_delivery_marks_the_run_failed_for_the_retry(
             self, monkeypatch):
         def slack_down(text, channel):

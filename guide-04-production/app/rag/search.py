@@ -9,7 +9,7 @@ from app.rag.embed import embed
 READ_URL = os.getenv("RAG_DATABASE_URL", DATABASE_URL)  # as app_rag
 
 # Filter inside the query: restricted rows never leave the database.
-# Iterative scans (pgvector 0.8+) keep searching until k rows pass.
+# Iterative scans (pgvector 0.8+) keep searching for k rows that pass.
 SEARCH = """
 WITH hits AS MATERIALIZED (
   SELECT doc_id, content, embedding <=> %(q)s AS distance
@@ -28,7 +28,8 @@ def search(query: str, groups: list[str], k: int = 5) -> list[tuple]:
     with psycopg.connect(READ_URL) as conn:
         register_vector(conn)
         conn.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
-        conn.execute("SELECT set_config('app.groups', %s, true)",
-                     (",".join(groups),))  # read by the RLS policy
+        conn.execute(  # read by the RLS policy; safe with commas in names
+            "SELECT set_config('app.groups', %s::text[]::text, true)",
+            (groups,))
         return conn.execute(
             SEARCH, {"q": qvec, "groups": groups, "k": k}).fetchall()

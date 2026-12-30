@@ -18,7 +18,7 @@ from app.llm.text import NoText
 
 
 def result(**overrides) -> LLMResult:
-    fields = dict(text="ok", model="claude-sonnet-5-5", fallback=False,
+    fields = dict(text="ok", model="claude-haiku-5-5", fallback=False,
                   input_tokens=1000, output_tokens=500,
                   cache_read_tokens=2000, cache_write_tokens=100)
     fields.update(overrides)
@@ -40,11 +40,11 @@ def spend_today(amount: str) -> None:
 
 def test_cost_matches_the_hand_calculation():
     """The guide's Step 3 checkpoint, with the illustrative prices:
-    (1,000 x 2.00 + 500 x 10.00 + 2,000 x 0.10 + 100 x 2.50) / 1,000,000."""
-    row = {"model": "claude-sonnet-5-5", "input_tokens": 1000,
+    (1,000 x 0.10 + 500 x 0.50 + 2,000 x 0.01 + 100 x 0.125) / 1,000,000."""
+    row = {"model": "claude-haiku-5-5", "input_tokens": 1000,
            "output_tokens": 500, "cache_read_tokens": 2000,
            "cache_write_tokens": 100}
-    assert cost_usd(row) == Decimal("0.007450")
+    assert cost_usd(row) == Decimal("0.0003825")
 
 
 def test_unknown_model_costs_none_instead_of_raising():
@@ -65,7 +65,7 @@ class TestTracking:
         tracking_mod.tracked_generate("u1", "summarize", [])
         assert rows("SELECT user_id, feature, model, cost_usd"
                     " FROM llm_usage") == [
-            ("u1", "summarize", "claude-sonnet-5-5", Decimal("0.007450"))]
+            ("u1", "summarize", "claude-haiku-5-5", Decimal("0.0003825"))]
 
     def test_fallback_row_keeps_its_own_model_and_null_cost(self, monkeypatch):
         monkeypatch.setattr(tracking_mod, "generate",

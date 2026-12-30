@@ -32,8 +32,8 @@ if df.empty:
 
 today = pd.Timestamp.now(tz=BUSINESS_TZ).normalize()  # business midnight
 c1, c2, c3, c4 = st.columns(4)
-c1.metric(f"Spend, last {days} days", f"${df.cost_usd.sum():,.2f}")
-c2.metric("Spend today", f"${df[df.created_at >= today].cost_usd.sum():,.2f}")
+c1.metric(f"Spend, last {days} days", f"${df.cost_usd.sum():,.4f}")
+c2.metric("Spend today", f"${df[df.created_at >= today].cost_usd.sum():,.4f}")
 c3.metric("Calls", f"{len(df):,}")
 c4.metric("Calls with no price", f"{df.cost_usd.isna().sum():,}")
 

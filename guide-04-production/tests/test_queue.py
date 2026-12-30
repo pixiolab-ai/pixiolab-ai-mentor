@@ -29,7 +29,7 @@ def new_job(kind="generate", payload='{"prompt": "x", "max_tokens": 5}',
 
 def answer(text="hello"):
     return lambda user_id, feature, messages, **options: LLMResult(
-        text, "claude-sonnet-5-5", False, 10, 5)
+        text, "claude-haiku-5-5", False, 10, 5)
 
 
 # ---------- Step 4: one rate limit shared by every worker ----------
@@ -45,6 +45,10 @@ def test_refused_reservation_is_given_back(fake_redis):
     assert limiter.take("tokens", 500, per_minute=1000) == 0
     assert limiter.take("tokens", 600, per_minute=1000) > 0  # would be 1,100
     assert limiter.take("tokens", 500, per_minute=1000) == 0  # 600 returned
+
+
+def test_an_estimate_above_the_limit_still_fits_once(fake_redis):
+    assert limiter.wait_needed(limiter.ITPM * 2) == 0
 
 
 # ---------- Steps 1-3 and 5: the API and the worker ----------
@@ -71,7 +75,7 @@ class TestJobFlow:
         worker.run_job.run(job_id)  # what a Celery worker would do
         assert api.get(f"/jobs/{job_id}", headers=alice).json() == {
             "status": "done", "error": None,
-            "result": {"text": "hello", "model": "claude-sonnet-5-5",
+            "result": {"text": "hello", "model": "claude-haiku-5-5",
                        "fallback": False}}
 
         worker.run_job.run(job_id)  # a redelivered message: no second run
@@ -82,10 +86,10 @@ class TestJobFlow:
         assert api.post("/jobs", json=too_big,
                         headers=idp.header()).status_code == 422
 
-    def test_a_deep_queue_sheds_load(self, api, idp, fake_redis, monkeypatch):
+    def test_a_deep_queue_sheds_load(self, api, idp, monkeypatch):
         import app.api as api_mod
-        monkeypatch.setattr(api_mod, "MAX_QUEUE", 0)
-        fake_redis.rpush("llm", "a-waiting-job")
+        monkeypatch.setattr(api_mod, "MAX_QUEUE", 1)
+        new_job()  # one job is waiting
         r = api.post("/jobs", json={"prompt": "hi"}, headers=idp.header())
         assert r.status_code == 503 and r.headers["retry-after"] == "30"
         assert "llm_queue_depth 1.0" in api.get("/metrics/").text
@@ -113,7 +117,39 @@ class TestJobFlow:
         job_id = new_job(kind="no-such-handler", payload="{}")
         worker.run_job.run(job_id)
         status, error = sql("SELECT status, error FROM jobs")[0]
-        assert status == "failed" and "KeyError" in error
+        assert status == "failed" and error == "internal error"
+
+    def test_an_embeddings_outage_is_retried_like_any_other(
+            self, fake_redis, monkeypatch):
+        import httpx
+        import openai
+        job_id = new_job()
+        request = httpx.Request("POST", "http://test")
+
+        def down(*args, **kwargs):
+            raise openai.APIConnectionError(request=request)
+
+        class Retry(Exception):
+            pass
+
+        asked = {}
+        monkeypatch.setattr(worker, "tracked_generate", down)
+        monkeypatch.setattr(worker.run_job, "retry",
+                            lambda **kw: asked.update(kw) or Retry())
+        with pytest.raises(Retry):
+            worker.run_job.run(job_id)
+        assert asked == {"countdown": 30}
+        assert sql("SELECT status FROM jobs") == [("queued",)]
+
+    def test_lost_jobs_are_queued_again(self, monkeypatch):
+        lost, fresh = new_job(), new_job()
+        sql("UPDATE jobs SET updated_at = now() - interval '20 minutes'"
+            " WHERE id = %s", (lost,))
+        sent = []
+        monkeypatch.setattr(worker.run_job, "delay", sent.append)
+        assert worker.requeue_lost.run() == 1 and sent == [lost]
+        assert worker.requeue_lost.run() == 0  # not again at once
+        assert fresh not in sent
 
     def test_over_the_rate_limit_waits_without_counting_a_retry(
             self, fake_redis, monkeypatch):
@@ -121,9 +157,9 @@ class TestJobFlow:
         monkeypatch.setattr(worker, "wait_needed", lambda tokens: 5.0)
         later = []
         monkeypatch.setattr(worker.run_job, "apply_async",
-                            lambda args, countdown: later.append((args, countdown)))
+                            lambda **kw: later.append(kw))
         worker.run_job.run(job_id)
-        assert later == [((job_id,), 5.0)]
+        assert later == [{"args": (job_id,), "countdown": 5.0, "retries": 0}]
         assert sql("SELECT status FROM jobs") == [("queued",)]
 
     def test_running_elsewhere_checks_back_then_takes_over_a_dead_lease(
@@ -131,7 +167,7 @@ class TestJobFlow:
         job_id = new_job(status="running")
         later = []
         monkeypatch.setattr(worker.run_job, "apply_async",
-                            lambda args, countdown: later.append(countdown))
+                            lambda **kw: later.append(kw["countdown"]))
         worker.run_job.run(job_id)
         assert later == [60]  # still running: look again in a minute
 

@@ -27,7 +27,7 @@ def check_budget() -> str:
         if first is None:
             return "already alerted today"
         share = spent / DAILY_BUDGET_USD
-        slack_post(f"LLM spend today is ${spent:,.2f}, {share:.0%} of the "
-                   f"${DAILY_BUDGET_USD:,.2f} daily budget.",
+        slack_post(f"LLM spend today is ${spent:,.4f}, {share:.0%} of the "
+                   f"${DAILY_BUDGET_USD:,.4f} daily budget.",
                    channel="#llm-alerts")
     return "alerted"  # the block commits on exit; an exception rolls back

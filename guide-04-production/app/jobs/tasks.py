@@ -7,7 +7,8 @@ from celery.signals import task_failure
 from app.cost.budget import check_budget
 from app.jobs.celery_app import app
 from app.jobs.reports import fetch_signup_metrics, write_summary
-from app.jobs.runs import business_today, claim_run, set_run_status
+from app.jobs.runs import (business_today, claim_run, run_status,
+                           set_run_status)
 from app.notify import slack_post
 from app.paging import page
 
@@ -21,7 +22,10 @@ log = logging.getLogger(__name__)
 def daily_signups() -> str:
     job, day = "reports.daily_signups", business_today()
     if not claim_run(job, day):
-        return "skipped: already sent or in progress"
+        if run_status(job, day) == "running":  # or did its worker die?
+            daily_signups.apply_async(countdown=300)
+            return "in progress: look again in 5 minutes"
+        return "skipped: already sent"
     try:
         text = write_summary(fetch_signup_metrics(day))
         slack_post(text, channel="#daily-reports")

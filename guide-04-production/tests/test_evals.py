@@ -27,7 +27,7 @@ CASE = {"input": "I was charged twice", "key_facts": ["charged twice"],
 def model_says(text: str):
     def fake(user_id, feature, messages, **options):
         fake.options = options
-        return LLMResult(text, "claude-sonnet-5-5", False, 1, 1)
+        return LLMResult(text, "claude-haiku-5-5", False, 1, 1)
     return fake
 
 
@@ -153,6 +153,13 @@ def test_suite_writes_results_and_the_gate_blocks_a_critical_failure(
     shutil.copy("evals/results.json", "evals/baseline.json")
     gate = load_regression_test(tmp_path / "tests" / "test_regression.py")
     gate()  # unchanged: passes
+
+    silent = json.load(open("evals/results.json"))
+    silent["summary"].update(avg_judge=None, unjudged_cases=len(cases))
+    json.dump(silent, open("evals/results.json", "w"))
+    with pytest.raises(AssertionError, match="judge failed"):
+        gate()  # every judge call failed: that isn't a pass
+    shutil.copy("evals/baseline.json", "evals/results.json")
 
     data = json.load(open("evals/results.json"))
     data["cases"]["password-reset"]["passed"] = False  # one net regression

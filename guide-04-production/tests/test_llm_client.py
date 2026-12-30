@@ -271,7 +271,7 @@ def test_anthropic_request_body(monkeypatch):
         bodies.append(json.loads(request.content))
         return httpx2.Response(200, json={
             "id": "msg_1", "type": "message", "role": "assistant",
-            "model": "claude-sonnet-5-5", "stop_reason": "end_turn",
+            "model": "claude-haiku-5-5", "stop_reason": "end_turn",
             "stop_sequence": None,
             "content": [{"type": "thinking", "thinking": "", "signature": "s"},
                         {"type": "text", "text": "hello"}],

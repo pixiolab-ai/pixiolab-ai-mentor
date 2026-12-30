@@ -70,7 +70,6 @@ def api(monkeypatch, fake_redis, idp):
     from fastapi.testclient import TestClient
 
     import app.api as api_mod
-    monkeypatch.setattr(api_mod, "r", fake_redis)
     queued = []
     monkeypatch.setattr(api_mod.run_job, "delay", queued.append)
     client = TestClient(api_mod.api)

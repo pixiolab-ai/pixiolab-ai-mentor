@@ -9,7 +9,7 @@ CREATE TABLE llm_usage (
   output_tokens      INTEGER NOT NULL,
   cache_read_tokens  INTEGER NOT NULL DEFAULT 0,
   cache_write_tokens INTEGER NOT NULL DEFAULT 0,
-  cost_usd           NUMERIC(12, 6)             -- NULL: no price set
+  cost_usd           NUMERIC(16, 10)             -- NULL: no price set
 );
 CREATE INDEX ON llm_usage (created_at);
 CREATE INDEX ON llm_usage (user_id, created_at);
@@ -44,6 +44,7 @@ CREATE TABLE jobs (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX ON jobs (owner_id, created_at);
+CREATE INDEX ON jobs (updated_at) WHERE status IN ('queued', 'running');
 
 CREATE EXTENSION IF NOT EXISTS vector;   -- pgvector 0.8 or later
 
@@ -66,6 +67,6 @@ CREATE ROLE app_rag LOGIN;  -- set its password from your secret store
 GRANT SELECT ON chunks TO app_rag;
 ALTER TABLE chunks ENABLE ROW LEVEL SECURITY;
 CREATE POLICY read_by_group ON chunks FOR SELECT TO app_rag
-  USING (allowed_groups && string_to_array(
-           current_setting('app.groups', true), ','));
+  USING (allowed_groups && NULLIF(
+    current_setting('app.groups', true), '')::text[]);
 -- Unset app.groups gives NULL, and NULL matches no rows: default deny.

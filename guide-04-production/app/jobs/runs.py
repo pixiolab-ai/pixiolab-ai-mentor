@@ -28,6 +28,14 @@ def claim_run(job: str, day: date) -> bool:
         return conn.execute(CLAIM, (job, day)).fetchone() is not None
 
 
+def run_status(job: str, day: date) -> str | None:
+    with psycopg.connect(DATABASE_URL) as conn:
+        row = conn.execute("SELECT status FROM job_runs"
+                           " WHERE job = %s AND run_date = %s",
+                           (job, day)).fetchone()
+    return row[0] if row else None
+
+
 def set_run_status(job: str, day: date, status: str) -> None:
     with psycopg.connect(DATABASE_URL) as conn:
         conn.execute(

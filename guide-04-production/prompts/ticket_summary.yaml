@@ -1,5 +1,5 @@
 version: 5
-model: claude-sonnet-5-5   # a current model ID; changing it is a change
+model: claude-haiku-5-5    # a current model ID; changing it is a change
 effort: low
 max_tokens: 2048           # thinking counts toward this cap
 system: |

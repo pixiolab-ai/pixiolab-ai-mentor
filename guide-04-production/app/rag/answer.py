@@ -2,7 +2,7 @@ import html
 import logging
 
 from app.cost.tracking import tracked_generate
-from app.queue.worker import handler
+from app.queue.worker import PATIENT, handler
 from app.rag.search import search
 
 log = logging.getLogger("rag")
@@ -28,5 +28,5 @@ def handle_ask(owner_id: str, payload: dict) -> dict:
     r = tracked_generate(
         owner_id, "ask",
         [{"role": "user", "content": f"{context}\n\nQuestion: {question}"}],
-        system=SYSTEM, max_tokens=4096, effort="medium")
+        system=SYSTEM, max_tokens=4096, effort="medium", **PATIENT)
     return {"answer": r.text, "sources": sources, "model": r.model}

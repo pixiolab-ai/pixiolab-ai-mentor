@@ -7,8 +7,8 @@ DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://app:app@localhost/app")
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 
 # Model IDs go stale. Set each one to a current ID from the provider's docs.
-PRIMARY_MODEL = os.getenv("LLM_MODEL", "claude-sonnet-5-5")
-JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-opus-5-5")  # not the SUT
+PRIMARY_MODEL = os.getenv("LLM_MODEL", "claude-haiku-5-5")
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-sonnet-5-6")
 # A model from a second provider, e.g. "<your-model-id>". Unset = no fallback.
 FALLBACK_MODEL = os.getenv("FALLBACK_MODEL")
 EMBED_MODEL = os.getenv("EMBED_MODEL", "<your-embedding-model-id>")

@@ -29,6 +29,8 @@ def test_chunker_packs_paragraphs_under_the_size():
     text = "\n\n".join(["x" * 700] * 5)
     chunks = split_into_chunks(text)
     assert [len(c) for c in chunks] == [1402, 1402, 700]
+    long = split_into_chunks("x" * 4000)  # one endless paragraph
+    assert [len(c) for c in long] == [1500, 1500, 1000]
     assert split_into_chunks("") == [] and split_into_chunks("one") == ["one"]
 
 
@@ -114,3 +116,13 @@ def test_row_level_security_holds_when_the_query_forgets(
     monkeypatch.setattr(search_mod, "READ_URL", app_rag_url)   # as app_rag
     safe = search_mod.search("engineering salary bands", ["sales"])
     assert safe and {doc_id for doc_id, _ in safe} == {"sales-playbook"}
+
+
+def test_a_comma_in_a_group_name_opens_nothing(
+        seeded_db, app_rag_url, monkeypatch):
+    """Only the policy filters here. "finance,hr" is one group, not two."""
+    buggy = search_mod.SEARCH.replace(
+        "  WHERE allowed_groups && %(groups)s::text[]\n", "")
+    monkeypatch.setattr(search_mod, "SEARCH", buggy)
+    monkeypatch.setattr(search_mod, "READ_URL", app_rag_url)
+    assert search_mod.search("engineering salary bands", ["finance,hr"]) == []

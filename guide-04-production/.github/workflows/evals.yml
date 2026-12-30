@@ -32,4 +32,6 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TRACK_USAGE: "0"
-        run: python -m evals.run && pytest tests/test_regression.py -s
+        run: |
+          python -m evals.run
+          python -m pytest tests/test_regression.py -s

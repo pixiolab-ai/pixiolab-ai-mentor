@@ -7,11 +7,11 @@ log = logging.getLogger(__name__)
 # multipliers differ by model: copy every number from the provider's
 # pricing page, and add a row for each model you call, fallback included.
 PRICES: dict[str, dict[str, Decimal]] = {
-    "claude-sonnet-5-5": {
-        "input": Decimal("2.00"),
-        "output": Decimal("10.00"),
-        "cache_read": Decimal("0.10"),
-        "cache_write": Decimal("2.50"),  # 5-minute TTL; 1-hour costs more
+    "claude-haiku-5-5": {                # prompts up to 100,000 tokens
+        "input": Decimal("0.10"),
+        "output": Decimal("0.50"),
+        "cache_read": Decimal("0.01"),
+        "cache_write": Decimal("0.125"),  # 5-minute TTL; 1-hour costs more
     },
 }
 KINDS = ("input", "output", "cache_read", "cache_write")

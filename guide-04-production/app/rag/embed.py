@@ -8,7 +8,7 @@ from app.config import EMBED_DIM, EMBED_MODEL
 
 @cache
 def _client() -> OpenAI:
-    return OpenAI()
+    return OpenAI(timeout=20)
 
 
 def embed(texts: list[str]) -> list[np.ndarray]:
@@ -22,7 +22,8 @@ def embed(texts: list[str]) -> list[np.ndarray]:
 def split_into_chunks(text: str, size: int = 1500) -> list[str]:
     """Pack paragraphs into ~size-character chunks (Guide 01: better)."""
     chunks, current = [], ""
-    for para in (p.strip() for p in text.split("\n\n")):
+    paras = [p.strip() for p in text.split("\n\n")]
+    for para in (p[i:i + size] for p in paras for i in range(0, len(p), size)):
         if current and len(current) + len(para) > size:
             chunks.append(current)
             current = ""

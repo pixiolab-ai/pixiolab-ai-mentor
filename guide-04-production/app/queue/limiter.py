@@ -29,5 +29,5 @@ def take(name: str, amount: int, per_minute: int) -> float:
 def wait_needed(estimated_input_tokens: int) -> float:
     """0 if the call fits under both limits. (A refused reservation can
     leave the other held until the window ends: conservative.)"""
-    return max(take("requests", 1, RPM),
-               take("input_tokens", estimated_input_tokens, ITPM))
+    tokens = min(estimated_input_tokens, ITPM)  # or it would never fit
+    return max(take("requests", 1, RPM), take("input_tokens", tokens, ITPM))

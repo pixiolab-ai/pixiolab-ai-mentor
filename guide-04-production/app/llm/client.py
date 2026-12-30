@@ -23,6 +23,7 @@ class LLMRequest:
     max_tokens: int = 2048   # thinking counts toward this cap
     effort: str = "low"      # raise it per feature where quality needs it
     json_schema: dict | None = None
+    attempt_timeout_s: float = 20.0  # size it from your p99 latency
 
 
 @dataclass
@@ -36,11 +37,8 @@ class LLMResult:
     cache_write_tokens: int = 0
 
 
-ATTEMPT_TIMEOUT_S = 20.0  # one call; size it from your p99 latency
-
-
-def _seconds_left(deadline: float) -> float:
-    return min(ATTEMPT_TIMEOUT_S, deadline - time.monotonic())
+def _seconds_left(req: LLMRequest, deadline: float) -> float:
+    return min(req.attempt_timeout_s, deadline - time.monotonic())
 
 
 def _claude_once(req: LLMRequest, deadline: float) -> LLMResult:
@@ -49,7 +47,7 @@ def _claude_once(req: LLMRequest, deadline: float) -> LLMResult:
     if req.json_schema:
         config["format"] = {"type": "json_schema", "schema": req.json_schema}
     extra = {"system": req.system} if req.system else {}
-    s = _seconds_left(deadline)  # httpx times each phase: cap connect too
+    s = _seconds_left(req, deadline)  # each phase is timed: cap connect too
     client = claude.with_options(timeout=anthropic.Timeout(
         s, connect=min(s, 3.0)))
     resp = client.messages.create(
@@ -110,7 +108,7 @@ def wait_for_retry(rs: RetryCallState) -> float:
 
 
 TOTAL_BUDGET_S = 45.0      # retries, waits and the fallback, all of it
-FALLBACK_RESERVE_S = 15.0  # held back so the fallback gets a real chance
+FALLBACK_SHARE = 1 / 3     # held back so the fallback gets a real chance
 MIN_ATTEMPT_S = 5.0        # don't start an attempt with less time left
 
 
@@ -146,7 +144,7 @@ def _fallback_once(req: LLMRequest, deadline: float) -> LLMResult:
     if req.json_schema:
         extra["response_format"] = {"type": "json_schema", "json_schema": {
             "name": "output", "schema": req.json_schema, "strict": True}}
-    s = _seconds_left(deadline)
+    s = _seconds_left(req, deadline)
     client = _gpt().with_options(timeout=openai.Timeout(
         s, connect=min(s, 3.0)))
     resp = client.chat.completions.create(
@@ -155,10 +153,12 @@ def _fallback_once(req: LLMRequest, deadline: float) -> LLMResult:
     choice, u = resp.choices[0], resp.usage
     details = u.prompt_tokens_details
     cached = (details.cached_tokens or 0) if details else 0
+    written = getattr(details, "cache_write_tokens", 0) or 0
     result = LLMResult(
         text=choice.message.content or "", model=FALLBACK_MODEL,
-        fallback=True, input_tokens=u.prompt_tokens - cached,
-        output_tokens=u.completion_tokens, cache_read_tokens=cached)
+        fallback=True, input_tokens=u.prompt_tokens - cached - written,
+        output_tokens=u.completion_tokens, cache_read_tokens=cached,
+        cache_write_tokens=written)
     if choice.finish_reason == "length":
         raise NoText("max_tokens", result)
     if choice.message.refusal or not result.text.strip():
@@ -183,7 +183,7 @@ def generate(messages: list[dict], *, skip_primary: bool = False,
     error = None
     if not skip_primary:
         try:
-            return call_claude(req, deadline - FALLBACK_RESERVE_S)
+            return call_claude(req, deadline - budget_s * FALLBACK_SHARE)
         except Exception as exc:
             if not provider_failed(exc):
                 raise  # our bug or a refusal: a fallback would hide it
