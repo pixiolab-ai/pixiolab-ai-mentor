@@ -7,8 +7,11 @@ client = anthropic.AsyncAnthropic()
 
 async def summarize(doc: str) -> str:
     resp = await client.messages.create(
-        model=MODEL, max_tokens=400,
+        model=MODEL, max_tokens=4000,       # thinking counts, too
+        output_config={"effort": "low"},
         messages=[{"role": "user", "content": f"Summarize:\n\n{doc}"}])
+    if resp.stop_reason != "end_turn":      # cut off or refused
+        raise RuntimeError(f"no full summary: {resp.stop_reason}")
     return "".join(b.text for b in resp.content if b.type == "text")
 
 async def map_bounded(fn, items, limit=8, timeout_s=30.0):

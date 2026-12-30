@@ -48,15 +48,23 @@ def test_a_stream_that_ends_inside_a_call_raises():
     events = tool_stream(("toolu_1", "get_weather", ['{"city": "Par']))
     close = next(i for i, e in enumerate(events)
                  if e["type"] == "content_block_stop" and e["index"] == 1)
-    with pytest.raises(ValueError, match="inside a tool call"):
+    with pytest.raises(ValueError, match="incomplete tool call"):
         collect_tool_calls(events[:close])  # the connection dropped here
 
 
 def test_max_tokens_truncation_raises():
-    events = tool_stream(("toolu_1", "search", ['{"q": "x"}']),
-                         stop="max_tokens")
-    with pytest.raises(ValueError, match="truncated"):
-        collect_tool_calls(events)
+    for part in ('{"q": "x"}', '{"q": "x'):   # complete JSON, and cut JSON
+        events = tool_stream(("toolu_1", "search", [part]), stop="max_tokens")
+        with pytest.raises(ValueError, match="incomplete tool call"):
+            collect_tool_calls(events)
+
+
+def test_an_error_event_raises_even_after_a_finished_call():
+    events = tool_stream(("toolu_1", "search", ['{"q": "x"}']))
+    cut = next(i for i, e in enumerate(events) if e["type"] == "message_delta")
+    error = {"type": "error", "error": {"type": "overloaded_error"}}
+    with pytest.raises(RuntimeError, match="stream failed"):
+        collect_tool_calls(events[:cut] + [error])
 
 
 # ---------- 9.07 eval harness with a ship gate ----------
@@ -121,8 +129,19 @@ def test_summarize_joins_text_blocks_only(monkeypatch):
     async def create(**request):
         requests.append(request)
         return NS(content=[NS(type="thinking", thinking=""),
-                           NS(type="text", text="A short summary.")])
+                           NS(type="text", text="A short summary.")],
+                  stop_reason="end_turn")
 
     monkeypatch.setattr(fanout, "client", NS(messages=NS(create=create)))
     assert asyncio.run(fanout.summarize("a long document")) == "A short summary."
     assert requests[0]["model"] == fanout.MODEL
+
+
+def test_a_cut_off_summary_is_a_failure(monkeypatch):
+    async def create(**request):
+        return NS(content=[NS(type="text", text="A short")],
+                  stop_reason="max_tokens")
+
+    monkeypatch.setattr(fanout, "client", NS(messages=NS(create=create)))
+    with pytest.raises(RuntimeError, match="max_tokens"):
+        asyncio.run(fanout.summarize("a long document"))
