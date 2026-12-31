@@ -25,6 +25,12 @@ def test_evaluate_averages_over_questions():
         "recall@1": 0.5, "hit_rate@1": 0.5, "mrr": 0.75, "n": 2}
 
 
+def test_questions_without_an_answer_are_left_out_of_retrieval_scores():
+    golden = [{"question": "q1", "relevant": {"a"}},
+              {"question": "not in the documents", "relevant": set()}]
+    assert evaluate(lambda q: ["a"], golden, k=1)["n"] == 1
+
+
 def test_eval_runner_compares_every_configuration(capsys):
     results = run_eval.main(["--k", "1"])
     assert set(results) == {"dense", "bm25", "hybrid (RRF)",

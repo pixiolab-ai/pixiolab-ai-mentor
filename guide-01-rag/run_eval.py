@@ -25,13 +25,13 @@ from eval_retrieval import evaluate
 
 
 def load_index(folder: str) -> rag.Index:
-    docs = {p.stem: p.read_text()
+    docs = {p.stem: p.read_text(encoding="utf-8")
             for p in sorted(pathlib.Path(folder).glob("*.txt"))}
     return rag.Index([c for d, t in docs.items() for c in rag.chunk_doc(d, t)])
 
 
 def load_golden(path: str) -> list[dict]:
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         rows = json.load(f)
     return [{**row, "relevant": set(row["relevant"])} for row in rows]
 
@@ -55,6 +55,8 @@ def retrievers(index: rag.Index, k_each: int = 50) -> dict:
 def report(index: rag.Index, golden: list[dict], k: int) -> dict:
     by_category = defaultdict(list)
     for row in golden:
+        if not row["relevant"]:
+            continue  # no answer in the documents: not a retrieval question
         by_category[row["category"]].append(row)
     results = {}
     print(f"{'configuration':<17} {'slice':<11} {f'recall@{k}':>9} "

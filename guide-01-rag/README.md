@@ -1,6 +1,6 @@
 # Guide 01 · RAG, Explained: a minimal pipeline you can run
 
-The whole retrieval-augmented generation pipeline from *RAG, Explained* (Guide 01 of PixioLab AI Mentor) in one small file, `rag.py`: chunk, embed, hybrid search with BM25 and vectors, reciprocal rank fusion, cross-encoder reranking, and a generated answer whose citations are checked in code. Around it: the retrieval metrics from Chapter 08, an eval runner that compares retrieval configurations, and the search tool definition from Chapter 06.
+The whole retrieval-augmented generation pipeline from *RAG, Explained* (Guide 01 of Pixiolab AI Mentor) in one small file, `rag.py`: chunk, embed, hybrid search with BM25 and vectors, reciprocal rank fusion, cross-encoder reranking, and a generated answer whose citations are checked in code. Around it: the retrieval metrics from Chapter 08, an eval runner that compares retrieval configurations, and the search tool definition from Chapter 06.
 
 ## What you'll learn
 
@@ -49,13 +49,13 @@ flowchart LR
 
 `python rag.py docs "Can I return boots after 40 days?"`, step by step:
 
-1. **Load and chunk.** The `__main__` block reads every `docs/*.txt` file. `chunk_doc()` splits each one into paragraphs, packs whole paragraphs into chunks of about 220 words, and carries the last 40 words forward as overlap. Each `Chunk` gets an ID such as `returns#0`, which is what the model will cite.
+1. **Load and chunk.** The `__main__` block reads every `docs/*.txt` file. `chunk_doc()` splits each one into paragraphs, packs whole paragraphs into chunks of up to 220 words, and carries the last 40 words forward as overlap. A paragraph that is too long is cut first, because the embedding model reads only 512 tokens. Each `Chunk` gets an ID such as `returns#0`, which is what the model will cite.
 2. **Index.** `Index.__init__()` embeds every chunk with `EMBED` (bge-small-en-v1.5, 384 dimensions, normalized, so a dot product is the cosine similarity) and builds a BM25 index over `tokenize()`'s terms. The tokenizer keeps codes such as `e-404` whole so keyword search can match them exactly.
 3. **Retrieve twice.** `search()` asks both retrievers for their top 50. `Index.dense()` embeds the question with the `QUERY_PREFIX` that the BGE model card recommends for short queries (passages are embedded without it: asymmetric encoding). `Index.keyword()` scores BM25 and drops chunks with no matching terms.
 4. **Fuse.** `rrf()` gives each chunk `1 / (60 + rank)` from each list and adds them up, so agreement between retrievers wins without ever comparing a cosine score with a BM25 score. The top 20 fused candidates go on.
 5. **Rerank.** `RERANK.predict()`, a MiniLM cross-encoder, reads the question and each candidate together and scores the pair; the best 5 survive.
-6. **Generate.** `answer()` wraps each chunk in `<source id="...">` tags and sends them with the question. The system prompt carries the four rules from Chapter 01: answer only from the sources, treat text in the tags as data, cite after every claim, and say "I don't know" when the sources don't cover it. The answer text is read by block type (`b.type == "text"`), because a response can start with thinking blocks or contain no text at all.
-7. **Check the citations.** A regular expression collects every `[doc#n]` the answer cites, and any ID that wasn't among the sources sent is returned as `unknown`: a hallucinated citation, caught in code instead of in production.
+6. **Generate.** `answer()` wraps each chunk in `<source id="...">` tags (with `<` escaped, so a document can't close its own tag) and sends them with the question. The system prompt carries the four rules from Chapter 01: answer only from the sources, treat text in the tags as data, cite after every claim, and say "I don't know" when the sources don't cover it. The answer text is read by block type (`b.type == "text"`), because a response can start with thinking blocks or contain no text at all.
+7. **Check the citations.** Two regular expressions collect every `[doc#n]` the answer cites, also from `[a#0, b#1]`, and any ID that wasn't among the sources sent is returned as `unknown`: a hallucinated citation, caught in code instead of in production. A refused or cut-off answer raises an error before that.
 
 `run_eval.py` runs steps 1 to 5 for every question in `golden.json`, with no model call, and scores four configurations: dense only, BM25 only, hybrid (RRF), and hybrid plus rerank. With the real models on these four documents, "error E-404 on login" ranks the error-code page first through both retrievers, and for "how do I get my money back?" vector search puts the returns page first while BM25, matching common words, ranks the boot-care page above it; fusion plus the reranker put the returns page on top, as Chapter 04 describes.
 
@@ -66,7 +66,7 @@ flowchart LR
 | `rag.py` | The pipeline, exactly as Chapter 04 prints it: `Chunk`, `chunk_doc()`, `tokenize()`, `Index`, `rrf()`, `search()`, `answer()` and the command line. |
 | `eval_retrieval.py` | Chapter 08's metrics: `recall_at_k()`, `hit_at_k()`, `reciprocal_rank()` and `evaluate()` over a golden set. |
 | `run_eval.py` | Not printed in the guide: builds the index from `docs/`, scores four retrieval configurations from `golden.json`, overall and per category. |
-| `golden.json` | Nine labeled questions for the sample documents, tagged "exact term" or "paraphrase", each with the chunk ID that answers it. |
+| `golden.json` | Nine labeled questions for the sample documents, tagged "exact term" or "paraphrase", each with the chunk ID that answers it. Questions with no answer (an empty list) are left out of the retrieval scores. |
 | `search_tool.py` | Chapter 06's `SEARCH_TOOL` definition (Anthropic tool format) and `execute_search()`, which validates a tool call and runs `search()`. |
 | `docs/` | Four short pages from a fictional store: returns, shipping, boot care and login error codes. |
 | `conftest.py` | Test setup: replaces `sentence_transformers` with small deterministic fakes, so tests need no PyTorch or model download. |
@@ -130,9 +130,9 @@ To check the pipeline against the real models, run `python run_eval.py` after in
 
 1. **Filter before ranking.** Add a `doc_type` field to `Chunk` and a filter argument to `search()`. Apply it inside both retrievers, not after fusion: filtering afterwards can leave you with nothing. (Chapter 04's first exercise.)
 2. **Say "I don't know" without calling the model.** Return early when the best rerank score is below a threshold. Raw cross-encoder scores aren't probabilities, so pick the threshold from ten questions your documents can and can't answer, and re-check it whenever you change models.
-3. **Grow the golden set.** Add documents and 30 or more labeled questions across categories, then compare chunk sizes and `k_each` values with `run_eval.py`. This is the start of Guide 05 · P01 Groundtruth, the retrieval evaluation harness.
+3. **Grow the golden set.** Add documents and 30 or more labeled questions across categories, then compare chunk sizes and `k_each` values with `run_eval.py`. This is the start of Guide 05 · Project 1, a test for your search.
 4. **Make retrieval a tool.** Send `SEARCH_TOOL` to a model with the loop in `guide-02-agents/agent/loop.py` and `execute_search()` as its executor, with a step cap and repeat detection. Compare its answers with single-shot `answer()` on multi-part questions.
-5. **Take it to production.** Replace `Index` with pgvector, add permission filters inside the query and citations in the UI: that's Guide 05 · P04 Sourcebook, and `guide-04-production/app/rag/` shows the permission-aware search.
+5. **Take it to production.** Replace `Index` with pgvector, add permission filters inside the query and citations in the UI: that's Guide 05 · Project 4, and `guide-04-production/app/rag/` shows the permission-aware search.
 
 ## Differences from the PDF
 

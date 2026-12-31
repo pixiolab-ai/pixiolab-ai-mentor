@@ -14,6 +14,8 @@ def evaluate(retrieve, golden, k=5):
     """golden: [{"question": str, "relevant": {chunk ids}}, ...]"""
     rows = []
     for g in golden:
+        if not g["relevant"]:                  # the documents have no answer:
+            continue                           # test "I don't know" instead
         got = retrieve(g["question"])          # ranked list of chunk ids
         rel = g["relevant"]
         rows.append((recall_at_k(got, rel, k), hit_at_k(got, rel, k),
