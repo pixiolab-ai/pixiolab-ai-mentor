@@ -48,14 +48,26 @@ def test_replans_are_capped():
     assert out["status"] == "failed"
 
 
-def test_a_blocked_step_ends_the_run_as_partial():
-    def executor(step, inputs):
-        if step.id == 3:
-            return {"ok": False, "error": "x"}
-        return {"ok": True, "result": step.id}
-    out = run_plan("g", four_step_plan, executor,
-                   lambda g, plan, r, e: plan, max_replans=1)
-    assert out["status"] == "partial"
+def always_ok(step, inputs):
+    return {"ok": True, "result": step.id}
+
+
+def test_a_step_that_can_never_run_ends_the_run_as_partial():
+    def planner(goal):
+        return Plan(goal=goal, steps=[
+            Step(id=1, description="a"),
+            Step(id=2, description="b", depends_on=[9])])  # there is no 9
+    assert run_plan("g", planner, always_ok, None)["status"] == "partial"
+
+
+def test_only_a_result_makes_a_step_done():
+    def planner(goal):  # the model claims that the work is finished
+        return Plan(goal=goal, steps=[
+            Step(id=1, description="a", status="done")])
+    out = run_plan("g", planner, always_ok, None)
+    assert out["status"] == "done" and out["results"] == {1: 1}
+    empty = run_plan("g", lambda g: Plan(goal=g, steps=[]), always_ok, None)
+    assert empty["status"] == "partial"
 
 
 # ---------- Chapter 04: reflection ----------
@@ -97,7 +109,38 @@ def test_out_of_attempts_returns_the_best_draft_for_review():
     assert len(calls) == 3  # never generated a fourth draft nobody checks
 
 
+def test_the_draft_with_the_fewest_failed_checks_is_kept():
+    drafts = iter(["a", "b", "c"])
+    failures = {"a": ["1", "2", "3"], "b": ["1"], "c": ["1", "2"]}
+    out = reflect("t", lambda t, d, i: next(drafts), None,
+                  lambda d: failures[d])
+    assert out["draft"] == "b"
+
+
 # ---------- Chapter 06: multi-agent ----------
+
+def test_a_slow_worker_is_stopped_and_the_retry_knows_why():
+    briefs = []
+
+    async def supervise(task):
+        return SupervisorDecision(delegations=[Delegation(
+            worker="analyst", brief="add it up", expected_output="md")])
+
+    async def analyst(brief, expected_output):
+        briefs.append(brief)
+        if len(briefs) == 1:
+            await asyncio.sleep(30)
+        return "42"
+
+    async def synthesize(task, done, missing):
+        return done, missing
+
+    done, missing = asyncio.run(run_team(
+        "t", supervise, {"analyst": analyst}, synthesize, timeout_s=0.05))
+    assert done == [{"worker": "analyst", "output": "42"}] and not missing
+    assert briefs[1].startswith("add it up") and "TimeoutError" in briefs[1]
+
+
 
 def test_one_failing_worker_does_not_sink_the_team():
     attempts = {}
@@ -105,7 +148,7 @@ def test_one_failing_worker_does_not_sink_the_team():
     async def supervise(task):
         return SupervisorDecision(delegations=[
             Delegation(worker=w, brief=w, expected_output="md")
-            for w in ("researcher", "analyst", "writer")])
+            for w in ("researcher", "analyst", "support")])
 
     def worker(name, failures):
         async def run(brief, expected_output):
@@ -116,11 +159,12 @@ def test_one_failing_worker_does_not_sink_the_team():
         return run
 
     async def synthesize(task, done, missing):
-        return {"done": sorted(d["worker"] for d in done), "missing": missing}
+        return {"done": sorted(d["worker"] for d in done),
+                "missing": [m["worker"] for m in missing]}
 
     out = asyncio.run(run_team("t", supervise, {
         "researcher": worker("researcher", 0),
         "analyst": worker("analyst", 1),     # fails once, then succeeds
-        "writer": worker("writer", 5)}, synthesize))
-    assert out == {"done": ["analyst", "researcher"], "missing": ["writer"]}
-    assert attempts == {"researcher": 1, "analyst": 2, "writer": 2}
+        "support": worker("support", 5)}, synthesize))
+    assert out == {"done": ["analyst", "researcher"], "missing": ["support"]}
+    assert attempts == {"researcher": 1, "analyst": 2, "support": 2}

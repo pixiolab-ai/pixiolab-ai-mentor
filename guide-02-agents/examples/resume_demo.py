@@ -18,7 +18,7 @@ def work(state: AgentState, crash_at: int | None) -> AgentState:
     while state.step < len(STEPS):
         if state.step == crash_at:
             raise RuntimeError(f"worker died before step {state.step}")
-        state.results[str(state.step)] = f"did: {STEPS[state.step]}"
+        state.results[state.step] = f"did: {STEPS[state.step]}"
         state.step += 1
         checkpoint(state)  # after every step
     state.final = "reply sent"

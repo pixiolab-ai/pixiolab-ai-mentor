@@ -8,7 +8,7 @@ class AgentState(BaseModel):
     step: int = 0
     messages: list[dict] = []        # conversation state (blocks as dicts)
     plan: dict | None = None         # task state
-    results: dict[str, str] = {}
+    results: dict[int, str] = {}     # step ID -> result
     tokens_used: int = 0
     awaiting_human: bool = False     # added in v2; v1 rows get the default
     final: str | None = None
@@ -25,4 +25,8 @@ def checkpoint(state: AgentState) -> None:
 def resume(run_id: str) -> AgentState | None:
     row = db.execute("SELECT state FROM checkpoints WHERE run_id = ? "
                      "ORDER BY step DESC LIMIT 1", (run_id,)).fetchone()
-    return AgentState.model_validate_json(row[0]) if row else None
+    if row is None:
+        return None
+    state = AgentState.model_validate_json(row[0])
+    state.schema_version = 2         # the new fields have their defaults now
+    return state

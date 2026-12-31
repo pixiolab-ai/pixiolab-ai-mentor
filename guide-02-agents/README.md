@@ -1,6 +1,6 @@
 # Guide 02 · Agentic Design Patterns: runnable pattern skeletons
 
-The code skeletons from *Agentic Design Patterns* (Guide 02 of PixioLab AI Mentor), runnable and tested: the raw tool-use loop, a validating tool registry, planning, reflection, routing, a supervisor with parallel workers, budgets, checkpointed state, an MCP server, trajectory checks and idempotent tools. Small examples wire them together so you can watch each pattern's control flow.
+The code skeletons from *Agentic Design Patterns* (Guide 02 of Pixiolab AI Mentor), runnable and tested: the raw tool-use loop, a validating tool registry, planning, reflection, routing, a supervisor with parallel workers, budgets, checkpointed state, an MCP server, trajectory checks and idempotent tools. Small examples wire them together so you can watch each pattern's control flow.
 
 ## What you'll learn
 
@@ -72,25 +72,25 @@ flowchart LR
 2. **The loop starts.** `run_agent()` in `agent/loop.py` puts the task in the first user message and calls `client.messages.create()` with the tool definitions, at most `max_steps` times (10).
 3. **The whole response is kept.** Every block the model returned (thinking, text, `tool_use`) is appended unchanged as the assistant turn. Reasoning models return thinking blocks that some providers require back on the next turn.
 4. **No tool call means done.** If `stop_reason` isn't `tool_use`, the loop returns the stop reason and the text blocks joined, so a refusal or a cut-off is reported, not hidden.
-5. **Each call runs through the registry.** `execute()` never raises. An unknown tool returns an error that lists the real ones; arguments that fail Pydantic validation return `Invalid arguments: ...` (the example's first call, `"order_id": "12345678"`, fails the `ORD-` pattern); a tool that raises returns its exception as text, such as `LookupError: Order not found...`. Success returns `{"ok": true, "data": ...}`.
+5. **Each call runs through the registry.** `execute()` never raises. An unknown tool returns an error that lists the real ones; arguments that fail Pydantic validation return `Invalid arguments: ...` (the example's first call, `"order_id": "12345678"`, fails the `ORD-` pattern); a `ToolError` reaches the model word for word, such as `Order not found...`; for any other exception, the model sees only its name, and the details go to the log. Success returns `{"ok": true, "data": ...}`.
 6. **All results go back in one message.** Each `tool_result` is matched to its call by `tool_use_id` and flagged `is_error` when it failed. Splitting results across messages teaches the model to stop making parallel calls.
 7. **Repeat or stop.** The model reads the results and answers or calls again. At the step cap the loop returns `{"status": "max_steps"}`.
 
-`examples/budgeted_agent.py` is the same loop with Chapter 08's controls in code: it checks `Budget.exceeded()` before every model call, charges tokens and an illustrative cost after it, answers a third identical call with an error result instead of running it, and returns a partial result flagged `budget_exceeded:<limit>` instead of crashing.
+`examples/budgeted_agent.py` is the same loop with Chapter 08's controls in code: it checks `Budget.exceeded()` before every model call, charges tokens and cost after it, answers a third identical call with an error result instead of running it, and returns a partial result flagged `budget_exceeded:<limit>` instead of crashing.
 
 The other skeletons take their model calls as plain functions, so you can follow them offline:
 
-- **Planning** (`run_plan()`): reads the next ready step from the *current* plan on every pass, so a revised plan takes effect at once; finished steps stay done; re-plans are capped; a blocked step ends the run as `partial`.
-- **Reflection** (`reflect()`): cheap deterministic checks run first, and the model critic only when they pass; the best attempt is chosen by score alone; the loop stops at the cap before paying for a draft nobody checks.
-- **Routing** (`route()`, `handle()`, `pick_threshold()`): structured output into a `Route` schema from a small, fast model; requests that are `unclear` or below a threshold chosen from labeled data go to a fallback instead of a guess.
-- **Multi-agent** (`run_team()`): workers run in parallel with `asyncio.gather(..., return_exceptions=True)`, failed delegations are retried a fixed number of times, and what still fails is reported as missing.
+- **Planning** (`run_plan()`): reads the next ready step from the *current* plan on every pass, so a revised plan takes effect at once; only a result makes a step done, not what the model says; re-plans are capped; a step that can never start ends the run as `partial`.
+- **Reflection** (`reflect()`): cheap deterministic checks run first, and the model critic only when they pass; a draft with fewer failed checks ranks higher; the best attempt is chosen by score alone; the loop stops at the cap before paying for a draft nobody checks.
+- **Routing** (`route()`, `handle()`, `pick_threshold()`): structured output into a `Route` schema from a small, fast model; requests that are `unclear` or below a threshold chosen from labeled data go to a fallback instead of a guess. So do refusals and cut-off answers.
+- **Multi-agent** (`run_team()`): workers run in parallel with `asyncio.gather(..., return_exceptions=True)`, a worker that takes too long is stopped, failed delegations are retried a fixed number of times with the error in their brief, and what still fails is reported as missing, with its brief.
 
 ## File-by-file tour
 
 | File | Responsibility |
 |---|---|
 | `agent/loop.py` | `run_agent()`: the raw loop, about 30 lines. |
-| `agent/tools/__init__.py` | The tool registry: `TOOLS`, `tool_definitions()`, `execute()`. The guide prints it as `agent/tools.py`; it lives in the package so `lookup_order.py` can sit beside it. |
+| `agent/tools/__init__.py` | The tool registry: `TOOLS`, `ToolError`, `tool_definitions()`, `execute()`. The guide prints it as `agent/tools.py`; it lives in the package so `lookup_order.py` can sit beside it. |
 | `agent/tools/lookup_order.py` | A well-designed tool definition: when to use it, when not, formats, a strict schema. |
 | `agent/planning.py` | `Step`, `Plan`, `next_ready()`, `run_plan()`. |
 | `agent/reflection.py` | `Verdict`, `reflect()`. |
@@ -154,7 +154,7 @@ python -m examples.budgeted_agent "Where is my order ORD-12345678?"
 python -m examples.router_demo
 ```
 
-To serve the MCP tool to another host, run `python servers/orders.py` (stdio). For a remote server, change the transport to `"streamable-http"` as the comment in the file says. Version 1 of the MCP Python SDK called the server class `FastMCP`; this code targets v2 (`mcp~=2.3`).
+To serve the MCP tool to another host, run `python servers/orders.py` (stdio). For a remote server, change the transport to `"streamable-http"` as the comment in the file says. Version 1 of the MCP Python SDK called the server class `FastMCP`; this code targets v2 (`mcp~=2.4`).
 
 ## Test it
 
@@ -169,8 +169,8 @@ To run against the real API, use the three model-backed examples above with your
 
 ## Exercises
 
-1. **Make the support agent durable and supervised.** Combine `budgeted_agent.py` with `agent/state.py` so a crashed run resumes from its last checkpoint, and pause for human approval before a refund (`awaiting_human`), using `tools/refund.py` for the side effect. A bounded multi-agent system with approval gates is Guide 05 · P11 Casefile.
-2. **Add guardrails at three points.** Check input before the loop, every tool call before it runs (permissions, amount limits) and the answer before the user sees it (Chapter 08). Then plant instructions inside a tool result and check they are treated as data. Prompt-injection defenses are Guide 05 · P06 Doorman.
+1. **Make the support agent durable and supervised.** Combine `budgeted_agent.py` with `agent/state.py` so a crashed run resumes from its last checkpoint, and pause for human approval before a refund (`awaiting_human`), using `tools/refund.py` for the side effect. A bounded multi-agent system with approval gates is Guide 05 · Project 11.
+2. **Add guardrails at three points.** Check input before the loop, every tool call before it runs (permissions, amount limits) and the answer before the user sees it (Chapter 08). Then plant instructions inside a tool result and check they are treated as data. Prompt-injection defenses are Guide 05 · Project 6.
 3. **Calibrate the router for real.** Label 200 or more requests, record `(confidence, was_correct)` for each, choose the threshold with `pick_threshold()`, and report the clarification rate it implies.
 4. **Retrieval as an MCP tool.** Expose `guide-01-rag`'s `search_tool.py` as an MCP server like `servers/orders.py` and call it from the loop, as Week 4 of Guide 00 suggests.
 5. **Evaluate the path.** Record each run's tool calls as events and run `check_trajectory()` in a test, then add an end-state check in the style of Guide 03 · Evaluating agents: query the toy order store, not what the agent says it did.

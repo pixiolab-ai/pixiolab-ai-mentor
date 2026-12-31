@@ -17,8 +17,14 @@ def next_ready(plan: Plan, results: dict) -> Step | None:
              and all(d in results for d in s.depends_on))
     return next(ready, None)
 
+def set_status(plan: Plan, results: dict) -> Plan:
+    for s in plan.steps:      # only a result counts, not what the model says
+        s.status = "done" if s.id in results else "pending"
+    return plan
+
 def run_plan(goal, planner, executor, replanner, max_replans=2):
-    plan, results, replans = planner(goal), {}, 0     # planner -> Plan
+    results, replans = {}, 0
+    plan = set_status(planner(goal), results)         # planner -> Plan
     while (step := next_ready(plan, results)) is not None:
         outcome = executor(step, {d: results[d] for d in step.depends_on})
         if outcome["ok"]:
@@ -29,9 +35,8 @@ def run_plan(goal, planner, executor, replanner, max_replans=2):
         if replans == max_replans:
             return {"status": "failed", "plan": plan, "results": results}
         replans += 1
-        plan = replanner(goal, plan, results, outcome["error"])
-        for s in plan.steps:                    # finished work stays done
-            s.status = "done" if s.id in results else s.status
+        plan = set_status(
+            replanner(goal, plan, results, outcome["error"]), results)
     left = [s.id for s in plan.steps if s.status != "done"]
-    return {"status": "partial" if left else "done",
+    return {"status": "partial" if left or not results else "done",
             "plan": plan, "results": results}

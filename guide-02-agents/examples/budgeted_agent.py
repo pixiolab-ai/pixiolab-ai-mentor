@@ -17,9 +17,9 @@ from agent.budget import Budget
 from agent.tools import execute
 from examples.support_agent import register_tools
 
-# ILLUSTRATIVE prices in USD per million tokens, used only to charge the
-# budget. Copy current values from your provider's pricing page.
-PRICE_PER_MTOK = {"input": 2.00, "output": 10.00}
+# Claude Haiku 5.5 in December 2026, in USD per million tokens (prompts up to
+# 100,000 tokens). Look up the current prices of your model.
+PRICE_PER_MTOK = {"input": 0.10, "output": 0.50}
 REPEATED = ("You already ran this exact call twice; try another approach "
             "or answer with what you have.")
 
@@ -51,7 +51,7 @@ def run_budgeted_agent(task, tools, execute, budget: Budget | None = None):
             else:
                 out = execute(block.name, block.input)
             results.append({"type": "tool_result", "tool_use_id": block.id,
-                            "content": json.dumps(out),
+                            "content": json.dumps(out, default=str),
                             "is_error": not out.get("ok", False)})
         messages.append({"role": "user", "content": results})
     # A limit is a partial result with a flag, not a crash.

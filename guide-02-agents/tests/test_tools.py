@@ -25,10 +25,34 @@ def test_invalid_arguments_are_returned_to_the_model():
     json.dumps(out)  # serializable, so it can go back as a tool_result
 
 
-def test_a_tool_that_raises_becomes_an_error_result():
+def test_an_invented_argument_is_refused():
+    out = tools.execute("search_docs", {"query": "refunds", "customer": "c1"})
+    assert not out["ok"] and "customer" in out["error"]
+
+
+def test_a_failing_tool_tells_the_model_no_internal_details(monkeypatch):
+    def broken(query, max_results):
+        raise ConnectionError("postgres://app:secret@db.internal")
+    monkeypatch.setitem(tools.TOOLS["search_docs"], "fn", broken)
     out = tools.execute("search_docs", {"query": "refunds"})
-    assert out == {"ok": False, "error": "NotImplementedError: call your "
-                                         "search backend here"}
+    assert out == {"ok": False, "error": "search_docs failed (ConnectionError)"
+                                         ". Try another way, or say so."}
+
+
+def test_a_validation_error_inside_a_tool_does_not_leak(monkeypatch):
+    def bad_backend(query, max_results):  # e.g. parsing a backend's answer
+        tools.SearchDocsInput.model_validate({"query": "x", "secret": "s3cr3t"})
+    monkeypatch.setitem(tools.TOOLS["search_docs"], "fn", bad_backend)
+    out = tools.execute("search_docs", {"query": "refunds"})
+    assert not out["ok"] and "s3cr3t" not in out["error"]
+
+
+def test_a_tool_error_reaches_the_model_word_for_word(monkeypatch):
+    def not_found(query, max_results):
+        raise tools.ToolError("Nothing found. Use fewer words.")
+    monkeypatch.setitem(tools.TOOLS["search_docs"], "fn", not_found)
+    assert tools.execute("search_docs", {"query": "refunds"}) == {
+        "ok": False, "error": "Nothing found. Use fewer words."}
 
 
 def test_valid_call_runs_with_defaults_applied(monkeypatch):

@@ -1,5 +1,6 @@
 """Chapter 11: the MCP server, called in-process and over stdio."""
 import asyncio
+import json
 
 from mcp import Client
 
@@ -26,7 +27,7 @@ def test_calling_the_tool_returns_its_result():
 
     result = asyncio.run(call())
     assert not result.is_error
-    assert '"status": "shipped"' in result.content[0].text
+    assert json.loads(result.content[0].text)["status"] == "shipped"
 
 
 def test_the_stdio_example_launches_the_server_as_a_subprocess():

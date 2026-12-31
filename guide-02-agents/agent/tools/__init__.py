@@ -1,6 +1,12 @@
-from pydantic import BaseModel, Field, ValidationError
+import logging
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+class ToolError(Exception):
+    """Raise it in a tool, with a message that helps the model."""
 
 class SearchDocsInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")   # no invented arguments
     query: str = Field(description="Keywords or a short question")
     max_results: int = Field(5, ge=1, le=10)
 
@@ -28,8 +34,13 @@ def execute(name: str, args: dict) -> dict:
                                       f"Available: {', '.join(TOOLS)}"}
     try:
         parsed = spec["schema"].model_validate(args)     # validate first
-        return {"ok": True, "data": spec["fn"](**parsed.model_dump())}
     except ValidationError as e:
         return {"ok": False, "error": f"Invalid arguments: {e}"}
-    except Exception as e:                               # the tool failed
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+    try:
+        return {"ok": True, "data": spec["fn"](**parsed.model_dump())}
+    except ToolError as e:
+        return {"ok": False, "error": str(e)}
+    except Exception as e:           # details go to the log, not to the model
+        logging.exception("tool %s failed", name)
+        return {"ok": False, "error": f"{name} failed ({type(e).__name__}). "
+                                      "Try another way, or say so."}

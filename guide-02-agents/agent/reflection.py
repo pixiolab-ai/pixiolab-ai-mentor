@@ -1,9 +1,9 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class Verdict(BaseModel):
     passed: bool
     issues: list[str]
-    score: int                       # 1-10, from the rubric
+    score: int = Field(ge=1, le=10)  # from the rubric
 
 def reflect(task, generate, critique, run_checks, max_attempts=3):
     """generate(task, draft, issues) -> str; critique(task, draft) -> Verdict;
@@ -15,7 +15,8 @@ def reflect(task, generate, critique, run_checks, max_attempts=3):
         if verdict is not None and verdict.passed:
             return {"status": "passed", "draft": draft, "attempts": attempt}
         issues = failures or verdict.issues
-        score = verdict.score if verdict is not None else 0
+        # failed checks: below every real score, and fewer is better
+        score = verdict.score if verdict is not None else -len(failures)
         if best is None or score > best["score"]:   # compare scores only
             best = {"score": score, "draft": draft, "issues": issues}
         if attempt == max_attempts:

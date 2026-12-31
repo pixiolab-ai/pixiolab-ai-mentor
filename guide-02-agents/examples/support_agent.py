@@ -16,7 +16,7 @@ import sys
 from pydantic import BaseModel, ConfigDict, Field
 
 from agent.loop import run_agent
-from agent.tools import TOOLS, execute, tool_definitions
+from agent.tools import TOOLS, ToolError, execute, tool_definitions
 from agent.tools.lookup_order import LOOKUP_ORDER
 
 HELP_DOCS = [
@@ -56,8 +56,8 @@ class LookupOrderInput(BaseModel):
 def lookup_order(order_id: str) -> dict:
     order = ORDERS.get(order_id)
     if order is None:  # an error that teaches the model what to do next
-        raise LookupError("Order not found. Check the order_id: ORD- "
-                          "followed by 8 digits, as the customer wrote it.")
+        raise ToolError("Order not found. Check the order_id: ORD- "
+                        "followed by 8 digits, as the customer wrote it.")
     return {"order_id": order_id, **order}
 
 

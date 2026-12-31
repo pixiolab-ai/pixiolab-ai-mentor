@@ -4,7 +4,7 @@ import os
 import anthropic
 
 client = anthropic.Anthropic()                      # reads ANTHROPIC_API_KEY
-MODEL = os.getenv("LLM_MODEL", "claude-sonnet-5-5")  # use a current model ID
+MODEL = os.getenv("LLM_MODEL", "claude-haiku-5-5")  # use a current model ID
 
 def run_agent(task, tools, execute, max_steps=10):
     """tools: tool definitions. execute(name, args) -> dict with "ok"."""
@@ -24,7 +24,7 @@ def run_agent(task, tools, execute, max_steps=10):
                 results.append({
                     "type": "tool_result",
                     "tool_use_id": block.id,
-                    "content": json.dumps(out),
+                    "content": json.dumps(out, default=str),
                     "is_error": not out.get("ok", False),
                 })
         messages.append({"role": "user", "content": results})  # one turn

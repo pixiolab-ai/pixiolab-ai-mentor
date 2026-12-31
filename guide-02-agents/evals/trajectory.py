@@ -1,6 +1,7 @@
 def check_trajectory(events, max_searches=5):
-    """events: ordered dicts, e.g. {"kind": "tool", "name": "refund",
-    "approved": True} or {"kind": "answer"}. Returns rule violations."""
+    """Rules for an agent that answers from the docs. events: dicts in order,
+    e.g. {"kind": "tool", "name": "refund", "approved": True} or
+    {"kind": "answer"}. Returns the rules that were broken."""
     problems, searches = [], 0
     for e in events:
         if e["kind"] == "tool" and e["name"] == "search_docs":

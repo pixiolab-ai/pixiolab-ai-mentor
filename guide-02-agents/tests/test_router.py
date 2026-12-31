@@ -19,6 +19,11 @@ def test_threshold_zero_when_every_route_is_accurate_enough():
     assert router.pick_threshold([(0.9, True)] * 19 + [(0.9, False)]) == 0.0
 
 
+def test_a_few_lucky_cases_are_not_enough_for_a_threshold():
+    scored = [(0.3, False)] * 50 + [(0.95, True)] * 3
+    assert router.pick_threshold(scored) == 1.01
+
+
 def test_never_route_automatically_when_no_threshold_works():
     assert router.pick_threshold([(0.5, False)]) == 1.01
 
@@ -64,6 +69,29 @@ def test_route_asks_for_schema_checked_output(monkeypatch):
     schema = body["output_config"]["format"]["schema"]
     assert set(schema["properties"]["category"]["enum"]) == {
         "coding", "research", "support", "unclear"}
+
+
+@pytest.mark.parametrize("answer, stop", [
+    ("", "refusal"),
+    ('{"category": "sup', "max_tokens"),
+    ('{"category": "support", "confidence": 85, "order_id": null}',
+     "end_turn"),                            # 85 is not between 0 and 1
+])
+def test_no_usable_route_goes_to_the_fallback(monkeypatch, answer, stop):
+    def handler(request):
+        return httpx2.Response(200, json={
+            "id": "msg_1", "type": "message", "role": "assistant",
+            "model": router.ROUTER_MODEL, "stop_reason": stop,
+            "stop_sequence": None,
+            "content": [{"type": "text", "text": answer}] if answer else [],
+            "usage": {"input_tokens": 20, "output_tokens": 15}})
+
+    monkeypatch.setattr(router, "client", anthropic.Anthropic(
+        api_key="test",
+        http_client=httpx2.Client(transport=httpx2.MockTransport(handler))))
+    specialists = {"support": lambda request, r: "specialist"}
+    assert router.handle("x", specialists, lambda r: "fallback", 0.5) == \
+        "fallback"
 
 
 def test_route_returns_parsed_output(monkeypatch):

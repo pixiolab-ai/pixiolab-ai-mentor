@@ -1,5 +1,6 @@
 """Chapter 01: the raw loop. The model is a scripted fake (tests/fakes.py)."""
 import json
+from datetime import date
 
 import agent.loop as loop
 from tests.fakes import ScriptedClient, response, text, thinking, tool_use
@@ -38,6 +39,17 @@ def test_tool_errors_are_results_not_exceptions(monkeypatch):
     loop.run_agent("find it", [], lambda n, a: {"ok": False, "error": "nope"})
     result = fake.requests[1]["messages"][2]["content"][0]
     assert result["is_error"] is True and "nope" in result["content"]
+
+
+def test_a_result_that_is_not_plain_json_does_not_stop_the_run(monkeypatch):
+    fake = ScriptedClient(
+        response(tool_use("t1", "today", {}), stop="tool_use"),
+        response(text("December 30."), stop="end_turn"))
+    monkeypatch.setattr(loop, "client", fake)
+    loop.run_agent("what day is it?", [],
+                   lambda n, a: {"ok": True, "data": date(2026, 12, 30)})
+    result = fake.requests[1]["messages"][2]["content"][0]
+    assert "2026-12-30" in result["content"]
 
 
 def test_step_cap_stops_a_loop_that_never_answers(monkeypatch):

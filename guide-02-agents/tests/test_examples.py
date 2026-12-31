@@ -66,7 +66,7 @@ def test_offline_examples_run(tmp_path, monkeypatch, capsys):
     reflected = reflection_demo.main()
     assert (reflected["status"], reflected["attempts"]) == ("passed", 2)
     assert "re.sub" in reflected["draft"]  # the second draft passed its tests
-    assert team_demo.main()["missing"] == ["writer"]
+    assert [m["worker"] for m in team_demo.main()["missing"]] == ["support"]
 
     state = import_state_in(tmp_path, monkeypatch)  # runs.db goes to tmp
     from examples import resume_demo

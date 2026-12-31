@@ -59,7 +59,17 @@ def test_old_checkpoints_load_with_defaults_for_new_fields(state):
     state.db.execute("INSERT INTO checkpoints VALUES (?, ?, ?)",
                      ("old", 1, json.dumps(v1)))
     resumed = state.resume("old")
-    assert resumed.schema_version == 1 and resumed.awaiting_human is False
+    assert resumed.schema_version == 2 and resumed.awaiting_human is False
+
+
+def test_the_results_of_a_plan_survive_a_checkpoint(state):
+    from agent.planning import Plan, Step, next_ready
+    plan = Plan(goal="g", steps=[
+        Step(id=1, description="a", status="done"),
+        Step(id=2, description="b", depends_on=[1])])
+    state.checkpoint(state.AgentState(run_id="p", results={1: "ra"}))
+    results = state.resume("p").results
+    assert results == {1: "ra"} and next_ready(plan, results).id == 2
 
 
 # ---------- Chapter 12: trajectory checks ----------

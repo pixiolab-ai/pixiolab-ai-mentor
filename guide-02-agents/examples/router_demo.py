@@ -38,10 +38,14 @@ def main() -> float:
     scored = []
     for request, label in LABELED:
         r = route(request)
-        scored.append((r.confidence, r.category == label))
+        if r is None:  # refused or cut off: handle() uses the fallback
+            print(f"{'no route':>8} {request}")
+            continue
+        if r.category != "unclear":  # these never reach a specialist
+            scored.append((r.confidence, r.category == label))
         print(f"{r.category:>8} {r.confidence:.2f} {r.order_id or '-':>12}  "
               f"{'ok ' if r.category == label else 'MISS'} {request}")
-    threshold = pick_threshold(scored, target=0.95)
+    threshold = pick_threshold(scored, target=0.95, min_kept=1)
     print(f"\nthreshold for 95% routed accuracy: {threshold}")
     print(handle("My refund for ORD-55510001 hasn't arrived.", SPECIALISTS,
                  clarify, threshold))

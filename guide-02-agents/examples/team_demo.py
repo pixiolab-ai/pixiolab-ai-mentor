@@ -1,7 +1,7 @@
 """Chapter 06, offline: parallel workers, one flaky and one broken.
 
 The supervisor, workers and synthesizer are async stand-ins for model calls.
-The analyst fails once and succeeds on retry; the writer always fails, so it
+The analyst fails once and succeeds on retry; the support worker always fails, so it
 is reported as missing instead of sinking the whole run.
 
 Run from guide-02-agents/:  python -m examples.team_demo
@@ -19,8 +19,8 @@ async def supervise(task: str) -> SupervisorDecision:
                    expected_output="bullet list of sources with URLs"),
         Delegation(worker="analyst", brief=f"Compare options for: {task}",
                    expected_output="a table with one row per option"),
-        Delegation(worker="writer", brief=f"Draft an intro for: {task}",
-                   expected_output="two paragraphs of markdown"),
+        Delegation(worker="support", brief=f"Find support tickets about: {task}",
+                   expected_output="ticket IDs, each with one sentence"),
     ])
 
 
@@ -34,7 +34,7 @@ def worker(name: str, failures: int):
     return run
 
 
-async def synthesize(task: str, done: list[dict], missing: list[str]) -> dict:
+async def synthesize(task: str, done: list[dict], missing: list[dict]) -> dict:
     return {"task": task, "parts": [d["worker"] for d in done],
             "missing": missing}
 
@@ -42,7 +42,7 @@ async def synthesize(task: str, done: list[dict], missing: list[str]) -> dict:
 def main() -> dict:
     workers = {"researcher": worker("researcher", failures=0),
                "analyst": worker("analyst", failures=1),
-               "writer": worker("writer", failures=99)}
+               "support": worker("support", failures=99)}
     report = asyncio.run(run_team("vector databases for a 10M-doc corpus",
                                   supervise, workers, synthesize))
     print(report, "\ncalls per worker:", calls)
