@@ -1,0 +1,4 @@
+scipy>=1.15          # Projects 2 and 17
+scikit-learn>=1.6    # Project 9
+sqlglot>=30,<31      # Project 7
+pymupdf>=1.24        # Project 8

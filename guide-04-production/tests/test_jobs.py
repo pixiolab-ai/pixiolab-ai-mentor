@@ -33,6 +33,12 @@ def test_failure_pages_only_for_scheduled_jobs(monkeypatch):
     assert paged == ["reports.daily_signups failed after retries"]
 
 
+def test_every_scheduled_task_pages_someone_when_it_fails():
+    from app.jobs.tasks import SCHEDULED
+    entries = celery_app.conf.beat_schedule.values()
+    assert {entry["task"] for entry in entries} == SCHEDULED
+
+
 def test_beat_schedule_runs_in_business_time():
     assert celery_app.conf.timezone == BUSINESS_TZ.key
     schedule = celery_app.conf.beat_schedule

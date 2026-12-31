@@ -80,9 +80,9 @@ def tool(name, **extra):
 
 @pytest.mark.parametrize("events, problems", [
     ([{"kind": "answer"}], ["answered before retrieving"]),
-    ([tool("search_docs"), tool("refund"), {"kind": "answer"}],
+    ([tool("search_docs"), tool("issue_refund"), {"kind": "answer"}],
      ["refund issued without approval"]),
-    ([tool("search_docs"), tool("refund", approved=True), {"kind": "answer"}],
+    ([tool("search_docs"), tool("issue_refund", approved=True), {"kind": "answer"}],
      []),
     ([tool("search_docs")] * 6 + [{"kind": "answer"}],
      ["6 searches (limit 5)"]),

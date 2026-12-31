@@ -35,7 +35,9 @@ if __name__ == "__main__":
         "n_cases": len(results),
         "pass_rate": sum(r["passed"] for r in results.values()) / len(results),
         "avg_judge": mean(judged) if judged else None,
-        "unjudged_cases": len(results) - len(judged),
+        "unjudged_cases": sum(  # there was an answer, but no score for it
+            r["judge"] is None and any("judge_error" in t for t in r["trials"])
+            for r in results.values()),
     }
     out = "evals/results-fallback.json" if FALLBACK else "evals/results.json"
     with open(out, "w") as f:

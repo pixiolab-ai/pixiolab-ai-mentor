@@ -296,7 +296,7 @@ The tests create the schema in an empty database on first use. CI does the same 
 2. **Enforce budgets, don't just report them.** Check a user's month-to-date spend from `llm_usage` in `enqueue()` and refuse clearly once they reach their quota. Per-team budgets and routing are also part of Guide 05 · Project 5; caching savings are the point of Guide 05 · Project 3.
 3. **Make the eval gate cost-aware.** Record cost and latency per case in `evals/run.py`, flag a change that is 2% better but three times more expensive, and run candidate model IDs nightly as a Beat job. A full CI eval gate is Guide 05 · Project 2, and a calibrated judge is Guide 05 · Project 9.
 4. **Push instead of poll, fairly.** Stream job status with server-sent events or a webhook, add a separate queue for paid users and a cap on jobs in flight per user.
-5. **Evaluate retrieval per access level.** Measure recall@k for each group (filtering can leave one group with too few results), and add a nightly permission-sync task that calls `set_permissions()`. Permission-aware hybrid search with citations is Guide 05 · Project 4.
+5. **Evaluate retrieval per access level.** Measure recall@k for each group (filtering can leave one group with too few results), and add a nightly permission-sync task that calls `set_permissions()`. Hybrid search with citations is Guide 05 · Project 4, and the permission filter is the extra step at its end.
 
 ## Differences from the PDF
 

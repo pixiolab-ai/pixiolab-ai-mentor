@@ -205,6 +205,15 @@ def test_skip_primary_goes_straight_to_fallback(monkeypatch):
     assert not claude.messages.calls
 
 
+@pytest.mark.parametrize("finish, reason", [
+    ("length", "max_tokens"), ("content_filter", "content_filter")])
+def test_a_cut_off_fallback_answer_is_never_used(monkeypatch, finish, reason):
+    install(monkeypatch, [], [gpt_completion("half a sen", finish=finish)])
+    with pytest.raises(NoText) as error:
+        client_mod.generate(USER, skip_primary=True)
+    assert error.value.reason == reason
+
+
 def test_json_schema_reaches_both_providers(monkeypatch):
     schema = {"type": "object"}
     primary_down = status_error(anthropic.InternalServerError, 500,

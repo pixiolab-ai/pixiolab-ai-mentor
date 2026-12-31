@@ -25,7 +25,7 @@ from eval_retrieval import evaluate
 
 
 def load_index(folder: str) -> rag.Index:
-    docs = {p.stem: p.read_text(encoding="utf-8")
+    docs = {p.stem.replace(" ", "-"): p.read_text(encoding="utf-8")  # as rag.py
             for p in sorted(pathlib.Path(folder).glob("*.txt"))}
     return rag.Index([c for d, t in docs.items() for c in rag.chunk_doc(d, t)])
 

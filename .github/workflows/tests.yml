@@ -26,6 +26,7 @@ jobs:
           - guide-01-rag
           - guide-02-agents
           - guide-03-evaluation
+          - guide-05-projects
           - guide-07-coding-round
         python: ["3.11", "3.13"]
     defaults:

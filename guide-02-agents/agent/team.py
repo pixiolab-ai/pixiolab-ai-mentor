@@ -23,9 +23,10 @@ async def run_team(task, supervise, workers, synthesize, retries=1,
             return_exceptions=True)           # one failure keeps the rest
         failed = []
         for d, out in zip(pending, outs):
-            if isinstance(out, BaseException):    # the next try sees why
+            if isinstance(out, BaseException):    # name only (Chapter 02)
                 failed.append(d.model_copy(update={
-                    "brief": f"{d.brief}\n\nThe last try failed: {out!r}"}))
+                    "brief": f"{d.brief}\n\nThe last try failed: "
+                             f"{type(out).__name__}"}))
             else:
                 done.append({"worker": d.worker, "output": out})
         pending = failed

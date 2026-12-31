@@ -141,6 +141,26 @@ def test_a_slow_worker_is_stopped_and_the_retry_knows_why():
     assert briefs[1].startswith("add it up") and "TimeoutError" in briefs[1]
 
 
+def test_a_secret_in_an_error_never_reaches_a_model():
+    briefs = []
+
+    async def supervise(task):
+        return SupervisorDecision(delegations=[Delegation(
+            worker="analyst", brief="add it up", expected_output="md")])
+
+    async def analyst(brief, expected_output):
+        briefs.append(brief)
+        raise RuntimeError("postgresql://admin:hunter2@db:5432 failed")
+
+    async def synthesize(task, done, missing):
+        return missing
+
+    missing = asyncio.run(run_team("t", supervise, {"analyst": analyst},
+                                   synthesize))
+    assert "RuntimeError" in briefs[1] and "RuntimeError" in missing[0]["brief"]
+    assert not any("hunter2" in text for text in briefs + [str(missing)])
+
+
 
 def test_one_failing_worker_does_not_sink_the_team():
     attempts = {}

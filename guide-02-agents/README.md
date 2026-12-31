@@ -13,7 +13,7 @@ The code skeletons from *Agentic Design Patterns* (Guide 02 of Pixiolab AI Mento
 | Guide 02 chapter | Where it lives |
 |---|---|
 | Chapter 01 · What an agent is, and when to build one | `agent/loop.py` |
-| Chapter 02 · Tool use: the ReAct loop | `agent/tools/__init__.py` (printed as `agent/tools.py`), `examples/support_agent.py` |
+| Chapter 02 · Tool use: the ReAct loop | `agent/tools/__init__.py`, `examples/support_agent.py` |
 | Chapter 03 · Planning | `agent/planning.py`, `examples/planning_demo.py` |
 | Chapter 04 · Reflection | `agent/reflection.py`, `examples/reflection_demo.py` |
 | Chapter 05 · Routing | `agent/router.py`, `examples/router_demo.py` |
@@ -83,14 +83,14 @@ The other skeletons take their model calls as plain functions, so you can follow
 - **Planning** (`run_plan()`): reads the next ready step from the *current* plan on every pass, so a revised plan takes effect at once; only a result makes a step done, not what the model says; re-plans are capped; a step that can never start ends the run as `partial`.
 - **Reflection** (`reflect()`): cheap deterministic checks run first, and the model critic only when they pass; a draft with fewer failed checks ranks higher; the best attempt is chosen by score alone; the loop stops at the cap before paying for a draft nobody checks.
 - **Routing** (`route()`, `handle()`, `pick_threshold()`): structured output into a `Route` schema from a small, fast model; requests that are `unclear` or below a threshold chosen from labeled data go to a fallback instead of a guess. So do refusals and cut-off answers.
-- **Multi-agent** (`run_team()`): workers run in parallel with `asyncio.gather(..., return_exceptions=True)`, a worker that takes too long is stopped, failed delegations are retried a fixed number of times with the error in their brief, and what still fails is reported as missing, with its brief.
+- **Multi-agent** (`run_team()`): workers run in parallel with `asyncio.gather(..., return_exceptions=True)`, a worker that takes too long is stopped, failed delegations are retried a fixed number of times with the name of the error in their brief, and what still fails is reported as missing, with its brief.
 
 ## File-by-file tour
 
 | File | Responsibility |
 |---|---|
 | `agent/loop.py` | `run_agent()`: the raw loop, about 30 lines. |
-| `agent/tools/__init__.py` | The tool registry: `TOOLS`, `ToolError`, `tool_definitions()`, `execute()`. The guide prints it as `agent/tools.py`; it lives in the package so `lookup_order.py` can sit beside it. |
+| `agent/tools/__init__.py` | The tool registry: `TOOLS`, `ToolError`, `tool_definitions()`, `execute()`. It lives in the package, so that `lookup_order.py` can sit beside it. |
 | `agent/tools/lookup_order.py` | A well-designed tool definition: when to use it, when not, formats, a strict schema. |
 | `agent/planning.py` | `Step`, `Plan`, `next_ready()`, `run_plan()`. |
 | `agent/reflection.py` | `Verdict`, `reflect()`. |
@@ -177,5 +177,4 @@ To run against the real API, use the three model-backed examples above with your
 
 ## Differences from the PDF
 
-- The guide prints the tool registry as `agent/tools.py` and the tool definition as `agent/tools/lookup_order.py`. Python can't have a module and a package with the same name, so the registry lives in `agent/tools/__init__.py`; `from agent.tools import execute` works as before. The code is unchanged.
-- Every other printed listing matches the PDF line for line. The `__init__.py` files, `examples/` and `tests/` are additions.
+None in the printed code: every printed listing matches the PDF line for line. The other `__init__.py` files, `examples/` and `tests/` are additions.

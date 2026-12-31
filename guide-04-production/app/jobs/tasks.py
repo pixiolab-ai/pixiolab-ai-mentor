@@ -43,7 +43,7 @@ def check_budget_task() -> str:
 
 
 SCHEDULED = {"reports.daily_signups", "alerts.check_budget",
-             "watchdog.check_jobs"}
+             "watchdog.check_jobs", "queue.requeue_lost"}  # Feature 05
 
 
 @task_failure.connect

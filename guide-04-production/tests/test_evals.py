@@ -154,6 +154,14 @@ def test_suite_writes_results_and_the_gate_blocks_a_critical_failure(
     gate = load_regression_test(tmp_path / "tests" / "test_regression.py")
     gate()  # unchanged: passes
 
+    def broken_summarizer(ticket, skip_primary=False):
+        raise RuntimeError("no such model")
+
+    monkeypatch.setattr(summarize_mod, "summarize_ticket", broken_summarizer)
+    runpy.run_path("evals/run.py", run_name="__main__")
+    with pytest.raises(AssertionError, match="critical cases failed"):
+        gate()  # the prompt is broken, not the judge: name the cases
+
     silent = json.load(open("evals/results.json"))
     silent["summary"].update(avg_judge=None, unjudged_cases=len(cases))
     json.dump(silent, open("evals/results.json", "w"))

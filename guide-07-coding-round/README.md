@@ -1,6 +1,6 @@
 # Guide 07 · AI Engineering Interview Q&A: coding-round solutions
 
-The eight reference solutions from Module 09, "Coding-round patterns", of *AI Engineering Interview Q&A* (Guide 07 of PixioLab AI Mentor), with tests. AI engineering coding rounds rarely ask for puzzles. They ask for the small, load-bearing pieces of an LLM system, and they grade how you reason about failure as much as whether the code runs.
+The eight reference solutions from Module 09, "Coding-round patterns", of *AI Engineering Interview Q&A* (Guide 07 of Pixiolab AI Mentor), with tests. AI engineering coding rounds rarely ask for puzzles. They ask for the small, load-bearing pieces of an LLM system, and they grade how you reason about failure as much as whether the code runs.
 
 ## What you'll learn
 
@@ -60,7 +60,7 @@ Follow one question through the eight pieces:
 4. **Bound the fan-out (9.08).** When many calls go out at once, such as summarizing 500 documents, `map_bounded()` holds a semaphore so at most `limit` calls are in flight, gives each its own timeout, and gathers with `return_exceptions=True` so one failure is an exception in its slot instead of a lost batch.
 5. **Stay under the rate limit (9.02).** `TokenBucket.acquire()` refills `rate` units per second up to `capacity`, spends the call's cost, or computes the exact wait and sleeps outside the lock. Spend the prompt's estimated tokens to model a tokens-per-minute limit.
 6. **Retry what can recover (9.01).** `call_with_retry()` retries 408, 409, 429, 500, 502, 503, 504 and 529 with full jitter, a random delay up to the exponential cap, honors `retry_after` when the server sends it, and gives up before a sleep that would overrun the deadline. Everything else fails fast.
-7. **Rebuild the tool calls (9.06).** When the model streams its answer, `collect_tool_calls()` buffers `input_json_delta` fragments by content-block index and parses each call's arguments only when its block closes, because fragments split anywhere, even inside a string. A `max_tokens` stop or a stream that ends inside a call raises.
+7. **Rebuild the tool calls (9.06).** When the model streams its answer, `collect_tool_calls()` buffers `input_json_delta` fragments by content-block index and parses them only after the stream has ended, because fragments split anywhere, even inside a string. An error event, a refusal, a `max_tokens` stop or a stream that ends early raises, so no tool runs.
 8. **Gate the change (9.07).** Before any of this ships, `run_eval()` runs each case several times, averages recall@k (skipping out-of-scope questions with no relevant documents) and the pass rate per case, flags cases that pass only sometimes, and returns `ship` against a pass-rate gate.
 
 The production versions are elsewhere in this repository: `guide-04-production/app/llm/client.py` (retries with a total budget and fallback), `guide-04-production/app/queue/limiter.py` (a rate limit shared by every worker through Redis), and `guide-01-rag/rag.py` (chunking, hybrid search with RRF, reranking).
@@ -91,7 +91,7 @@ The production versions are elsewhere in this repository: `guide-04-production/a
 | 9.03 | Validate `0 <= overlap < size`, stop at the end | Otherwise the loop never advances, or the last chunk repeats the previous one. |
 | 9.04 | `argpartition`, then sort only k | Selection is O(n); a full sort is O(n log n) for results you throw away. At 10 million documents, normalize once and move to an approximate index such as HNSW. |
 | 9.05 | Ranks, not scores; once per list; deterministic ties | BM25 and cosine scores live on different scales. When one retriever is much stronger, weight the lists or let a reranker decide. |
-| 9.06 | Buffer by index, parse on close | Two tool calls in one response have different indexes; a fragment alone isn't valid JSON. Other providers use other event shapes, but the logic carries over. |
+| 9.06 | Buffer by index, parse after the stream has ended | Two tool calls in one response have different indexes; a fragment alone isn't valid JSON. Other providers use other event shapes, but the logic carries over. |
 | 9.07 | Repeats, flaky cases, recall skipped when out of scope | Outputs vary, so one run per case hides unreliability. 0.91 against 0.89 on 100 cases is one case: compare versions with a paired test (Guide 03 · Regression testing). |
 | 9.08 | Semaphore, per-call timeout, `return_exceptions=True` | A semaphore caps concurrency, not throughput: pair it with 9.02 for a tokens-per-minute limit. For a nightly job, a batch API is usually cheaper. |
 
@@ -126,10 +126,10 @@ The tests never call a model. 9.01 and 9.02 run on a fake clock whose `sleep()` 
 ## Exercises
 
 1. **Answer the follow-ups in code.** Make `call_with_retry()` retry connection errors and per-attempt timeouts too, with each attempt's timeout shorter than the remaining deadline. Compare with `guide-04-production/app/llm/client.py`.
-2. **Share the bucket.** Move `TokenBucket`'s state into Redis with an atomic script so ten servers share one quota, then compare it with the fixed-window limiter in `guide-04-production/app/queue/limiter.py`. A gateway with rate limits, budgets and routing is Guide 05 · P05 Switchyard.
-3. **Respect structure.** Write a chunker that splits on headings, paragraphs and sentences first, packs units up to the size limit and carries the last unit forward as overlap, then measure it with `run_eval()` against the fixed-window version. Retrieval measurement at portfolio scale is Guide 05 · P01 Groundtruth.
-4. **Weighted fusion.** Add per-list weights to `rrf()` and tune them on a labeled set, then add a cross-encoder reranker over the fused top 20, as in `guide-01-rag/rag.py`. Hybrid search with citations is Guide 05 · P04 Sourcebook.
-5. **Gate with a judge.** Replace a `check` function in `run_eval()` with a calibrated LLM judge and gate on a paired comparison against the previous version instead of a fixed pass rate. That gate is Guide 05 · P02 Tripwire.
+2. **Share the bucket.** Move `TokenBucket`'s state into Redis with an atomic script so ten servers share one quota, then compare it with the fixed-window limiter in `guide-04-production/app/queue/limiter.py`. A gateway with rate limits, budgets and routing is Guide 05 · Project 5.
+3. **Respect structure.** Write a chunker that splits on headings, paragraphs and sentences first, packs units up to the size limit and carries the last unit forward as overlap, then measure it with `run_eval()` against the fixed-window version. A larger project about measuring a search is Guide 05 · Project 1.
+4. **Weighted fusion.** Add per-list weights to `rrf()` and tune them on a labeled set, then add a cross-encoder reranker over the fused top 20, as in `guide-01-rag/rag.py`. Hybrid search with citations is Guide 05 · Project 4.
+5. **Gate with a judge.** Replace a `check` function in `run_eval()` with a calibrated LLM judge and gate on a paired comparison against the previous version instead of a fixed pass rate. That gate is Guide 05 · Project 2.
 
 ## Differences from the PDF
 

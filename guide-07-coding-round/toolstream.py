@@ -18,8 +18,9 @@ def collect_tool_calls(events) -> list[dict]:
             stop = ev["delta"].get("stop_reason") or stop
         elif kind == "error":
             raise RuntimeError(f"stream failed: {ev['error']}")
-    if pending or (calls and stop != "tool_use"):  # cut off: run nothing
-        raise ValueError(f"incomplete tool call, stop reason: {stop}")
+    ok = stop == "tool_use" if calls else stop in ("end_turn", "stop_sequence")
+    if pending or not ok:              # cut off or refused: run nothing
+        raise ValueError(f"incomplete response, stop reason: {stop}")
     for call in calls:
         call["input"] = json.loads(call.pop("raw") or "{}")
     return calls

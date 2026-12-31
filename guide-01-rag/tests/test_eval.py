@@ -68,3 +68,9 @@ def test_search_tool_returns_chunks_with_ids(index):
     assert out["ok"] and len(out["data"]) == 2
     assert out["data"][0]["id"] == "errors#0"
     assert set(out["data"][0]) == {"id", "title", "updated", "text", "score"}
+
+
+def test_a_file_name_with_a_space_gets_the_same_id_as_in_rag(tmp_path):
+    (tmp_path / "boot care.txt").write_text("Clean the boots.", encoding="utf-8")
+    index = run_eval.load_index(str(tmp_path))
+    assert index.chunks[0].id == "boot-care#0"   # what rag.py cites

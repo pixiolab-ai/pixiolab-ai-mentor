@@ -3,7 +3,7 @@ from math import comb
 
 def mcnemar_exact(old, new):
     """Exact McNemar test. old, new: pass/fail booleans per case."""
-    pairs = list(zip(old, new, strict=True))    # strict: same cases in both
+    pairs = list(zip(old, new, strict=True))    # strict: same number of cases
     b = sum(o and not n for o, n in pairs)  # got worse
     c = sum(n and not o for o, n in pairs)  # got better
     m = b + c

@@ -132,7 +132,7 @@ To check the pipeline against the real models, run `python run_eval.py` after in
 2. **Say "I don't know" without calling the model.** Return early when the best rerank score is below a threshold. Raw cross-encoder scores aren't probabilities, so pick the threshold from ten questions your documents can and can't answer, and re-check it whenever you change models.
 3. **Grow the golden set.** Add documents and 30 or more labeled questions across categories, then compare chunk sizes and `k_each` values with `run_eval.py`. This is the start of Guide 05 · Project 1, a test for your search.
 4. **Make retrieval a tool.** Send `SEARCH_TOOL` to a model with the loop in `guide-02-agents/agent/loop.py` and `execute_search()` as its executor, with a step cap and repeat detection. Compare its answers with single-shot `answer()` on multi-part questions.
-5. **Take it to production.** Replace `Index` with pgvector, add permission filters inside the query and citations in the UI: that's Guide 05 · Project 4, and `guide-04-production/app/rag/` shows the permission-aware search.
+5. **Take it to production.** Replace `Index` with pgvector and show the citations in the UI: that's Guide 05 · Project 4. A permission filter inside the query is the extra step at its end, and `guide-04-production/app/rag/` shows it.
 
 ## Differences from the PDF
 

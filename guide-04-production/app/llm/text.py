@@ -2,8 +2,8 @@
 
 
 class NoText(Exception):
-    """The model gave no usable answer. The same request would fail the
-    same way, so this error is never retried."""
+    """The model gave no usable answer. The same request would nearly
+    always fail the same way, so this error is never retried."""
 
     def __init__(self, reason: str, result=None):
         super().__init__(reason)

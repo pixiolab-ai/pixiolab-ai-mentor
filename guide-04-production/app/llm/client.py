@@ -61,7 +61,7 @@ def _claude_once(req: LLMRequest, deadline: float) -> LLMResult:
         cache_write_tokens=u.cache_creation_input_tokens or 0)
     try:
         result.text = claude_text(resp)
-    except NoText as exc:  # still billed: attach usage so it gets logged
+    except NoText as exc:  # often still billed: attach usage, so we log it
         raise NoText(exc.reason, result) from None
     return result
 
@@ -159,8 +159,9 @@ def _fallback_once(req: LLMRequest, deadline: float) -> LLMResult:
         fallback=True, input_tokens=u.prompt_tokens - cached - written,
         output_tokens=u.completion_tokens, cache_read_tokens=cached,
         cache_write_tokens=written)
-    if choice.finish_reason == "length":
-        raise NoText("max_tokens", result)
+    if choice.finish_reason != "stop":  # cut off, or stopped by a filter
+        raise NoText("max_tokens" if choice.finish_reason == "length"
+                     else choice.finish_reason, result)
     if choice.message.refusal or not result.text.strip():
         raise NoText("refusal" if choice.message.refusal else "empty", result)
     return result

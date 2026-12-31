@@ -40,7 +40,8 @@ UPDATE jobs SET status = 'running', attempts = attempts + 1,
                 updated_at = now()
  WHERE id = %s
    AND (status = 'queued' OR (status = 'running'
-        AND updated_at < now() - interval '11 minutes'))
+        AND updated_at < now() - interval '11 minutes'
+        AND created_at > now() - interval '2 hours'))
 RETURNING owner_id, kind, payload
 """
 
@@ -80,7 +81,9 @@ def run_job(self, job_id: str) -> None:
     try:
         result = HANDLERS[kind](owner_id, payload)
     except psycopg.OperationalError:  # our database: Celery tries again
-        set_job(job_id, "queued")
+        last = self.request.retries >= self.max_retries
+        set_job(job_id, "failed" if last else "queued",
+                error="database unavailable" if last else None)
         raise
     except Exception as exc:
         down = isinstance(exc, LLMUnavailable) or provider_failed(exc)
@@ -100,12 +103,19 @@ def run_job(self, job_id: str) -> None:
 
 # A message can get lost: Redis restarts, or the API stops between its
 # two steps. Beat runs this every 10 minutes. A second message for a job
-# does no harm, because only one worker can claim it.
+# does no harm, because only one worker can claim it. A job that kills
+# its worker every time would run forever, so it gets two hours.
 LOST = """
-UPDATE jobs SET status = 'queued', updated_at = now()
+UPDATE jobs SET updated_at = now(),
+  status = CASE WHEN status = 'running'
+                 AND created_at < now() - interval '2 hours'
+                THEN 'failed' ELSE 'queued' END,
+  error = CASE WHEN status = 'running'
+                AND created_at < now() - interval '2 hours'
+               THEN 'gave up after 2 hours' END
  WHERE status IN ('queued', 'running')
    AND updated_at < now() - interval '15 minutes'
-RETURNING id
+RETURNING id, status
 """
 
 
@@ -113,6 +123,7 @@ RETURNING id
 def requeue_lost() -> int:
     with psycopg.connect(DATABASE_URL) as conn:
         rows = conn.execute(LOST).fetchall()
-    for (job_id,) in rows:
-        run_job.delay(str(job_id))
+    for job_id, status in rows:
+        if status == "queued":
+            run_job.delay(str(job_id))
     return len(rows)

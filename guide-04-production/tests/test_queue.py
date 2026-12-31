@@ -151,6 +151,49 @@ class TestJobFlow:
         assert worker.requeue_lost.run() == 0  # not again at once
         assert fresh not in sent
 
+    def test_a_database_error_that_stays_ends_as_a_failed_job(
+            self, fake_redis, monkeypatch):
+        job_id = new_job()
+
+        def down(*args, **kwargs):
+            raise psycopg.OperationalError("no password for app_rag")
+
+        monkeypatch.setattr(worker, "tracked_generate", down)
+        for retries, expected in ((0, "queued"), (5, "failed")):
+            worker.run_job.push_request(retries=retries)
+            try:
+                with pytest.raises(psycopg.OperationalError):
+                    worker.run_job.__wrapped__.__func__(worker.run_job, job_id)
+            finally:
+                worker.run_job.pop_request()
+            assert sql("SELECT status FROM jobs") == [(expected,)]
+        assert sql("SELECT error FROM jobs") == [("database unavailable",)]
+
+    def test_a_job_that_kills_its_worker_every_time_gives_up(
+            self, fake_redis, monkeypatch):
+        job_id = new_job(status="running")
+        sql("UPDATE jobs SET created_at = now() - interval '3 hours',"
+            " updated_at = now() - interval '20 minutes'")
+        sent = []
+        monkeypatch.setattr(worker.run_job, "delay", sent.append)
+        monkeypatch.setattr(worker.run_job, "apply_async", lambda **kw: None)
+        worker.run_job.run(job_id)       # the lease is over, but too old
+        assert sql("SELECT status FROM jobs") == [("running",)]
+        worker.requeue_lost.run()
+        assert not sent and sql("SELECT status, error FROM jobs") == [
+            ("failed", "gave up after 2 hours")]
+
+    def test_a_job_that_only_waited_in_a_long_queue_is_never_given_up(
+            self, monkeypatch):
+        job_id = new_job()
+        sql("UPDATE jobs SET created_at = now() - interval '3 hours',"
+            " updated_at = now() - interval '20 minutes'")
+        sent = []
+        monkeypatch.setattr(worker.run_job, "delay", sent.append)
+        worker.requeue_lost.run()
+        assert sent == [job_id]
+        assert sql("SELECT status, error FROM jobs") == [("queued", None)]
+
     def test_over_the_rate_limit_waits_without_counting_a_retry(
             self, fake_redis, monkeypatch):
         job_id = new_job()

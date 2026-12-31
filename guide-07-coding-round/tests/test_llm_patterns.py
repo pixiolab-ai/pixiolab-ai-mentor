@@ -48,15 +48,30 @@ def test_a_stream_that_ends_inside_a_call_raises():
     events = tool_stream(("toolu_1", "get_weather", ['{"city": "Par']))
     close = next(i for i, e in enumerate(events)
                  if e["type"] == "content_block_stop" and e["index"] == 1)
-    with pytest.raises(ValueError, match="incomplete tool call"):
+    with pytest.raises(ValueError, match="incomplete response"):
         collect_tool_calls(events[:close])  # the connection dropped here
 
 
 def test_max_tokens_truncation_raises():
     for part in ('{"q": "x"}', '{"q": "x'):   # complete JSON, and cut JSON
         events = tool_stream(("toolu_1", "search", [part]), stop="max_tokens")
-        with pytest.raises(ValueError, match="incomplete tool call"):
+        with pytest.raises(ValueError, match="incomplete response"):
             collect_tool_calls(events)
+
+
+@pytest.mark.parametrize("stop", ["max_tokens", "refusal", "pause_turn"])
+def test_an_answer_that_stops_before_the_first_call_is_a_failure(stop):
+    with pytest.raises(ValueError, match="incomplete response"):
+        collect_tool_calls(tool_stream(stop=stop))   # text only, no call yet
+
+
+def test_a_dropped_connection_before_the_first_call_is_a_failure():
+    with pytest.raises(ValueError, match="incomplete response"):
+        collect_tool_calls(tool_stream(stop="end_turn")[:-2])  # no stop reason
+
+
+def test_a_finished_answer_without_a_call_gives_an_empty_list():
+    assert collect_tool_calls(tool_stream(stop="end_turn")) == []
 
 
 def test_an_error_event_raises_even_after_a_finished_call():
